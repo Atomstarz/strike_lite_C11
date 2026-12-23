@@ -1,7 +1,11 @@
+tests/armory_test.c
+armory: 17 weapons and saved cosmetics passed
 tests/audio_test.c
 audio_test: ok
 tests/combat_test.c
 combat_test: all checks passed
+tests/duel_test.c
+duel: guest shot, round reset, stale event, host win and sync passed
 tests/economy_test.c
 economy_test: all checks passed
 tests/enemy_test.c
@@ -44,8 +48,16 @@ pose_test: ok
 tests/settings_test.c
 All settings tests passed.
 tests/weapon_test.c
+ak47 30 FPS: 1.9000 s
+ak47 60 FPS: 1.9000 s
+ak47 144 FPS: 1.9028 s
+ak47 240 FPS: 1.9000 s
+m4 30 FPS: 1.7333 s
+m4 60 FPS: 1.7167 s
+m4 144 FPS: 1.7153 s
+m4 240 FPS: 1.7125 s
 All weapon tests passed.
-19 tests passed
+21 tests passed
 INFO: GLAD: OpenGL extensions loaded successfully
 INFO: GL: Supported extensions count: 309
 INFO: GL: OpenGL device information:
@@ -72,7 +84,42 @@ INFO: SHADER: [ID 6] Program shader loaded successfully
 INFO: SHADER: [ID 4] Vertex shader compiled successfully
 INFO: SHADER: [ID 5] Fragment shader compiled successfully
 INFO: SHADER: [ID 7] Program shader loaded successfully
-Foundry simulation ticks 768, GL checks passed
+INFO: FILEIO: [assets/fonts/DejaVuSans-Bold.ttf] File loaded successfully
+INFO: TEXTURE: [ID 2] Texture loaded successfully (1024x512 | GRAY_ALPHA | 1 mipmaps)
+INFO: FONT: Data loaded successfully (48 pixel size | 161 glyphs)
+UI mouse route, settings, inventory, practice and free selection passed
+INFO: TEXTURE: [ID 2] Unloaded texture data from VRAM (GPU)
+INFO: SHADER: [ID 7] Unloaded shader program data from VRAM (GPU)
+INFO: SHADER: [ID 6] Unloaded shader program data from VRAM (GPU)
+INFO: SHADER: [ID 3] Default shader unloaded successfully
+INFO: TEXTURE: [ID 1] Default texture unloaded successfully
+INFO: GLAD: OpenGL extensions loaded successfully
+INFO: GL: Supported extensions count: 309
+INFO: GL: OpenGL device information:
+INFO:     > Vendor:   Mesa
+INFO:     > Renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+INFO:     > Version:  4.5 (Compatibility Profile) Mesa 25.0.7-2+deb13u1
+INFO:     > GLSL:     4.50
+INFO: GL: VAO extension detected, VAO functions loaded successfully
+INFO: GL: NPOT textures extension detected, full NPOT textures supported
+INFO: GL: DXT compressed textures supported
+INFO: GL: ETC2/EAC compressed textures supported
+INFO: TEXTURE: [ID 1] Texture loaded successfully (1x1 | R8G8B8A8 | 1 mipmaps)
+INFO: TEXTURE: [ID 1] Default texture loaded successfully
+INFO: SHADER: [ID 1] Vertex shader compiled successfully
+INFO: SHADER: [ID 2] Fragment shader compiled successfully
+INFO: SHADER: [ID 3] Program shader loaded successfully
+INFO: SHADER: [ID 3] Default shader loaded successfully
+INFO: RLGL: Render batch vertex buffers loaded successfully in RAM (CPU)
+INFO: RLGL: Render batch vertex buffers loaded successfully in VRAM (GPU)
+INFO: RLGL: Default OpenGL state initialized successfully
+INFO: SHADER: [ID 4] Vertex shader compiled successfully
+INFO: SHADER: [ID 5] Fragment shader compiled successfully
+INFO: SHADER: [ID 6] Program shader loaded successfully
+INFO: SHADER: [ID 4] Vertex shader compiled successfully
+INFO: SHADER: [ID 5] Fragment shader compiled successfully
+INFO: SHADER: [ID 7] Program shader loaded successfully
+Foundry simulation ticks 870, GL checks passed
 INFO: SHADER: [ID 7] Unloaded shader program data from VRAM (GPU)
 INFO: SHADER: [ID 6] Unloaded shader program data from VRAM (GPU)
 INFO: SHADER: [ID 3] Default shader unloaded successfully

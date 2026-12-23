@@ -12,7 +12,7 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [x] Economy: capped wallet, player weapon/armor/kit purchases and bot buy decisions
 - [x] Player core: movement integration, view/recoil, health, noise, loadout and switching
 - [x] Enemy bot core: target sensing, patrol/chase/attack states, burst fire, hit probability and damage/hitboxes
-- [x] Level geometry/collision and five maps: Citadel, Depot, Silo, Obelisk and Foundry
+- [x] Level geometry/collision and eight arenas and a practice range
 - [x] Navigation grid and A* pathfinding, path straightening and Level/Enemy callback adapters
 - [x] Objective state machines: bomb pickup/drop/plant/beep/defuse/explosion, Push capture and Base Defense core damage
 - [x] Headless match runtime: map/nav setup, player/bot roster, team spawns, round reset, bot buying, bot AI ticking, damage/death handling and objective updates
@@ -24,7 +24,7 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [x] Raylib audio adapter with generated weapon/UI/hit sounds
 - [x] Linux/POSIX UDP transport compatible with original `SLMP` protocol v2: host/join, state snapshots, ping, event ACK/retry and timeout
 - [x] 18 standalone CTest executables, including loopback network, audio synthesis and game-loop callback tests
-- [x] C11 weapon poses, five procedural first-person models, team finishes and Foundry route checks
+- [x] C11 weapon poses, 17 weapon variants, per-item finishes and path checks
 - [ ] Full visual parity: original models, textures/material pipeline, viewmodels and animation system
 - [ ] Full menus/options and original UI/UX parity
 - [ ] Authoritative multiplayer: remote hit validation/application, server-owned rounds, map/rule negotiation, prediction/interpolation and robust reconnect UX
@@ -33,12 +33,9 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [ ] Windows networking/platform layer and polished installers/packaging
 - [ ] End-to-end gameplay parity tests against the original executable
 
-## Current integration boundary
+## Arsenal verification
 
-`strike_game_loop` joins player input, fixed-step movement, player weapons, combat, bots, objectives and match progression. The desktop app uses Raylib for its window, primitive 3D rendering, HUD overlays and audio playback. Its `--host` / `--join` switches display a remote peer and remote shot visuals using the C UDP transport, but the transport does not yet make either peer's combat authoritative; hits and round outcomes still need a deterministic server/host ownership model.
-
-The 18 tests validate the C11 modules and their headless/loopback integration. The optional Raylib app was syntax-checked against the Raylib 5.0 header in this build environment, but it could not be linked or launched here because Raylib is not installed. Install Raylib on the target Linux machine to build and run the desktop target.
-
+GCC and the supplied Raylib 5.0 static library built the Linux client. The 21 test binaries cover gameplay, inventory persistence, network loopback and duel logic. Two additional EGL programs check the menu interactions and 3D presentation. See docs/verification.txt. Window input on hardware, physical audio, local network play between two machines and laptop frame timing remain unverified.
 
 ## Linux Raylib build fix
 

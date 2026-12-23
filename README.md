@@ -1,11 +1,11 @@
 # Strike Lite — C11 migration core
 
-[Запуск Foundry и публикация на GitHub](START_RU.md)
+[Запуск, тир, инвентарь, дуэль и публикация на GitHub](START_RU.md)
 
 
 This folder is the clean-C migration of the Strike Lite gameplay core and a small Raylib desktop frontend. Movement, settings, match rules/session, economy, objectives, match runtime, input, player combat, the fixed-step game loop, procedural audio synthesis, and the Linux UDP 1v1 transport are implemented in **ISO C11**. No C++ source files, C++ standard-library dependencies, or GLM dependency are required. The core and tests build without Raylib; the optional desktop target uses Raylib's C API when the library is installed.
 
-> **Scope note:** the current frontend is a playable prototype with procedural weapons and simplified actors, not a visual-complete port of the original. It connects player input, movement, weapons, hitscan/melee combat, bots, objectives, HUD, pause/buy overlays, and procedural sound. The experimental `--host` / `--join` mode exchanges player snapshots and shot-visual events, but it is not server-authoritative gameplay: remote hits are not validated/applied to the peer's simulation, and the UDP protocol has no encryption or authentication. Original asset import, full menu/options parity, complete audio mix, and production-ready multiplayer remain unfinished.
+The Arsenal build adds Russian mouse menus, a 17-item catalog with per-item styles, a practice range and three new arenas. The first-person models and operators are procedural. The C++ asset pipeline and complete audio mix remain unfinished.
 
 ## What is migrated
 
@@ -25,8 +25,8 @@ This folder is the clean-C migration of the Strike Lite gameplay core and a smal
 - Navigation system: the original 64×64 one-metre grid, blocked-cell generation, nearest-free-cell recovery, A* with no diagonal corner cutting, low-obstacle line checks, path straightening, reusable scratch buffers, and callback adapters for the enemy world.
 - Objective systems: dropped/carried/planted/defused/exploded bomb transitions, planting and defusing timers (including kits), beeps, bomb rewards, Push capture/decay, Base Defense core damage, bot objective holds and original win conditions.
 - Headless match coordinator: map/nav setup, teams and bot roster, original difficulty presets (0.7/1.0/1.35), spawn rotation, round reset/loadout rules, bot buying, bot AI ticks, damage/armor/death handling, kill rewards and objective event forwarding.
-- Five map layouts: Citadel, Depot, Silo, Obelisk and Foundry, including boxes, materials, atmosphere, spawn points, objective zones, and bot hold positions.
-- Nineteen standalone C test executables covering movement, settings, match rules/session, logger, weapon/player/enemy, level/maps, A*, economy, objectives/runtime, input, combat, game loop/audio callbacks, procedural sound synthesis, and UDP loopback synchronization/event ACKs.
+- Eight arenas and a range: Citadel, Depot, Silo, Obelisk, Foundry, Bastion, Freight, Relay and Range, including boxes, materials, atmosphere, spawn points, objective zones, and bot hold positions.
+- Twenty-one standalone C test executables covering movement, settings, match rules/session, logger, weapon/player/enemy, level/maps, A*, economy, objectives/runtime, input, combat, game loop/audio callbacks, procedural sound synthesis, and UDP loopback synchronization/event ACKs.
 
 ## Build
 
@@ -66,7 +66,7 @@ cmake --build build --parallel
 
 `STRIKE_FETCH_RAYLIB=ON` makes CMake download Raylib 5.0 if it is not installed system-wide. This requires internet access and the Linux development packages required by GLFW/X11/OpenGL. For fetched Raylib builds on Linux, this CMake project sets the POSIX feature-test macros (`_POSIX_C_SOURCE=200809L` and `_DEFAULT_SOURCE`) on Raylib itself; the game code remains strict C11. To use a system-installed Raylib instead, omit `STRIKE_FETCH_RAYLIB`.
 
-The app uses procedural map materials and team-specific first-person models. Actors use primitive geometry. It includes a basic first-person camera, HUD, pause screen, buy overlay, player movement/combat, procedural sounds and an experimental remote-player view.
+The app uses procedural map materials and team-specific first-person models. Actors use primitive geometry. It includes a basic first-person camera, HUD, pause screen, buy overlay, player movement/combat, procedural sounds and a private LAN duel.
 
 ### Experimental UDP 1v1 transport
 
@@ -83,7 +83,7 @@ On Linux, the POSIX UDP module is built even without Raylib. When the desktop ap
 ./build/strike_lite --join 127.0.0.1:27015
 ```
 
-The two peers exchange movement/round snapshots and shot-visual events using the original `SLMP` protocol version 2. This is currently a transport/visualization layer, not authoritative multiplayer combat. Forward the chosen UDP port through your router/firewall for internet play; both peers must use the same compatible map/rules. Do not expose this protocol to untrusted networks as a secure game server.
+Use identical builds on a trusted LAN only. This practice duel uses Foundry. The host tracks scores and health while peers report their own movement and shot direction. The protocol lacks authentication, encryption, lag compensation and cheat protection. Do not expose this port to the public internet.
 
 If Raylib is not installed, CMake prints a message and builds only the C11 libraries and tests. To explicitly disable the app target use `-DSTRIKE_BUILD_RAYLIB_APP=OFF`.
 
@@ -147,7 +147,7 @@ strike_nav_destroy(&nav);
 - `src/Net/` — Linux/POSIX UDP 1v1 transport and protocol-v2 packet serialization.
 - `app/` — optional Raylib C desktop frontend and Raylib audio adapter.
 - `src/Math/` — header-only C math helpers.
-- `tests/` — nineteen independent test executables for gameplay modules, input/combat/game-loop integration, audio synthesis and UDP loopback.
+- `tests/` — twenty-one independent test executables for gameplay modules, input/combat/game-loop integration, audio synthesis and UDP loopback.
 - `assets/`, `resources/` — original project resources retained; the current prototype renders procedural surfaces and simplified actors.
 
 ## Remaining work for a full game port
