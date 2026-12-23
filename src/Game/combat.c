@@ -147,7 +147,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     strike_combat_result result;
     const strike_weapon *weapon;
     strike_weapon_def definition;
-    mv_vec3 direction, origin, right, up, muzzle;
+    mv_vec3 direction, origin;
     combat_enemy_hit enemy_hits[STRIKE_MATCH_MAX_BOTS];
     size_t enemy_hit_count, box_count = 0, i;
     strike_ray_box_hit *box_hits = NULL;
@@ -169,16 +169,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     direction = direction_with_spread(combat, strike_player_aim_direction(&runtime->player),
                                       maxf_local(0.0f, spread_degrees));
     origin = strike_player_eye_position(&runtime->player);
-    right = mv_vec3_normalize((mv_vec3){direction.z, 0.0f, -direction.x});
-    if (mv_vec3_length(right) < 1.0e-4f) right = mv_vec3_make(1.0f, 0.0f, 0.0f);
-    up = mv_vec3_normalize((mv_vec3){
-        right.y * direction.z - right.z * direction.y,
-        right.z * direction.x - right.x * direction.z,
-        right.x * direction.y - right.y * direction.x
-    });
-    muzzle = mv_vec3_add(origin, mv_vec3_add(mv_vec3_scale(strike_player_aim_direction(&runtime->player), 0.6f),
-              mv_vec3_sub(mv_vec3_scale(right, 0.18f), mv_vec3_scale(up, 0.14f))));
-
+    /* Store the actual hitscan ray. The renderer knows the animated muzzle. */
     enemy_hit_count = gather_enemy_hits(runtime, origin, direction, definition.range,
                                         enemy_hits, STRIKE_MATCH_MAX_BOTS);
     floor_t = direction.y < -COMBAT_EPSILON ? -origin.y / direction.y : COMBAT_MAX_FLOOR_T;
@@ -190,7 +181,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
         if (box_hits == NULL) {
             /* Never let an allocation failure turn a shot into a wall-penetrating hit. */
             result.end_position = origin;
-            add_tracer(combat, muzzle, origin, false, false, false, -1);
+            add_tracer(combat, origin, origin, false, false, false, -1);
             return result;
         }
         box_count = strike_level_ray_boxes(&runtime->level, origin, direction, end_t,
@@ -256,7 +247,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     }
 
     result.end_position = mv_vec3_add(origin, mv_vec3_scale(direction, final_t));
-    add_tracer(combat, muzzle, result.end_position, result.hit,
+    add_tracer(combat, origin, result.end_position, result.hit,
                result.headshot, result.wallbang, hit_id);
     strike_player_add_punch(&runtime->player, strike_player_weapon(&runtime->player)->last_recoil);
     return result;

@@ -87,6 +87,10 @@ INFO: SHADER: [ID 7] Program shader loaded successfully
 INFO: FILEIO: [assets/fonts/DejaVuSans-Bold.ttf] File loaded successfully
 INFO: TEXTURE: [ID 2] Texture loaded successfully (1024x512 | GRAY_ALPHA | 1 mipmaps)
 INFO: FONT: Data loaded successfully (48 pixel size | 161 glyphs)
+INFO: TIMER: Target time per frame: 16.667 milliseconds
+INFO: TIMER: Target time per frame: 8.333 milliseconds
+INFO: TIMER: Target time per frame: 0.000 milliseconds
+INFO: TIMER: Target time per frame: 8.333 milliseconds
 UI mouse route, settings, inventory, practice and free selection passed
 INFO: TEXTURE: [ID 2] Unloaded texture data from VRAM (GPU)
 INFO: SHADER: [ID 7] Unloaded shader program data from VRAM (GPU)
@@ -119,6 +123,7 @@ INFO: SHADER: [ID 6] Program shader loaded successfully
 INFO: SHADER: [ID 4] Vertex shader compiled successfully
 INFO: SHADER: [ID 5] Fragment shader compiled successfully
 INFO: SHADER: [ID 7] Program shader loaded successfully
+Muzzle alignment: 26 flash positions checked
 Foundry simulation ticks 870, GL checks passed
 INFO: SHADER: [ID 7] Unloaded shader program data from VRAM (GPU)
 INFO: SHADER: [ID 6] Unloaded shader program data from VRAM (GPU)

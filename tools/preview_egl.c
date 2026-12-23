@@ -12,6 +12,51 @@ extern void glReadPixels(int,int,int,int,int,int,void*);
 extern int glGetError(void);
 #define W 960
 #define H 540
+/* Compare the projected start with the actual flash pixels, without using the
+   renderer's muzzle offsets in the test. Exercise both team poses and FOVs. */
+static void check_muzzles(const strike_weapon_catalog *list,Shader shader)
+{
+    int checked=0;
+    rlMatrixMode(RL_MODELVIEW);
+    for(size_t n=0;n<list->count;n++)for(int k=0;k<2;k++){
+        strike_weapon w;
+        strike_weapon_init(&w,&list->items[n],7);
+        w.since_shot=.012f;
+        strike_pose pose=strike_pose_sample(&w,k==0,1.1f,2,.75f,0);
+        Camera3D cam={{13,1.7f,14},{21,k?8.f:-1.f,0},{0,1,0},k?110.f:60.f,CAMERA_PERSPECTIVE};
+        Vector3 start;
+        if(w.def.melee){assert(!sl_muzzle_world(&w,pose,cam,&start));continue;}
+        assert(sl_muzzle_world(&w,pose,cam,&start));
+        Matrix view=MatrixLookAt(cam.position,cam.target,cam.up);
+        Matrix projection=MatrixPerspective(cam.fovy*DEG2RAD,(double)W/H,.01,100);
+        Vector3 v=Vector3Transform(start,view);
+        int x=(int)((1-v.x*projection.m0/v.z)*W*.5f);
+        int y=(int)((1-v.y*projection.m5/v.z)*H*.5f);
+        assert(x>32 && x<W-32 && y>32 && y<H-32);
+        unsigned char patch[2][64*64*3];
+        for(int pass=0;pass<2;pass++){
+            rlClearColor(14,26,38,255);rlClearScreenBuffers();
+            rlSetMatrixProjection(projection);
+            rlSetMatrixModelview(view);
+            pose.flash=pass?.8f:0;
+            strike_viewmodel(shader,&w,pose,k==0,(float)W/H);
+            rlDrawRenderBatchActive();
+            glReadPixels(x-32,y-32,64,64,0x1907,0x1401,patch[pass]);
+        }
+        int changed=0;float nearest=100;
+        for(int j=0;j<64*64*3;j++)if(abs(patch[0][j]-patch[1][j])>30){
+            ++changed;
+            nearest=fminf(nearest,hypotf((float)((j/3)%64)-31.5f,(float)(j/192)-31.5f));
+        }
+        /* The barrel occludes the flash center. Even the widest pistol
+           slide leaves visible flash within 14 pixels at 960 x 540. */
+        assert(changed>0 && nearest<14.f);
+        if(!changed)fprintf(stderr,"No flash at %s %d (%d %d)\n",w.def.id,k,x,y);
+        assert(glGetError()==0);
+        ++checked;
+    }
+    printf("Muzzle alignment: %d flash positions checked\n",checked);
+}
 int main(int argc,char **argv){
  (void)argv;
  E d=eglGetDisplay(NULL),cfg;
@@ -33,6 +78,7 @@ int main(int argc,char **argv){
  settings.map=STRIKE_MAP_FOUNDRY;
  strike_weapon_catalog list;
  strike_weapon_catalog_default(&list);sl_expand(&list);
+ check_muzzles(&list,weapon);
  assert(strike_game_loop_init(&game,&settings,&list,NULL,NULL,42,NULL,NULL));
  assert(strike_game_loop_start_match(&game));
  assert(game.runtime.level.map_id==STRIKE_MAP_FOUNDRY);
@@ -64,7 +110,15 @@ int main(int argc,char **argv){
  rlSetMatrixModelview(MatrixLookAt(eye,target,(Vector3){0,1,0}));
  strike_draw_level(&game.runtime.level,scene);
  sl_style_view((sl_style){id<5?0:1+id%6,id%3,id%4},id%4,false);
- strike_viewmodel(weapon,&w,strike_pose_sample(&w,ct,t,0,0,0),ct,(float)W/H);
+ strike_pose pp=strike_pose_sample(&w,ct,t,0,0,0);
+ if(argc==1){
+    w.since_shot=.025f;
+    pp=strike_pose_sample(&w,ct,t,0,0,0);
+    Vector3 start;
+    if(sl_muzzle_world(&w,pp,(Camera3D){eye,target,{0,1,0},70,CAMERA_PERSPECTIVE},&start))
+        DrawLine3D(start,target,(Color){255,231,173,255});
+ }
+ strike_viewmodel(weapon,&w,pp,ct,(float)W/H);
  rlDrawRenderBatchActive();
  static unsigned char pixels[H][W*3];
  glReadPixels(0,0,W,H,0x1907,0x1401,pixels);

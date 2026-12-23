@@ -181,12 +181,6 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         }
     }
 
-    for (i = 0; i < game->combat.tracer_count; ++i) {
-        const strike_combat_tracer *tracer = &game->combat.tracers[i];
-        const Color color = tracer->headshot ? (Color){255, 210, 105, 255} :
-                            (tracer->hit ? (Color){255, 120, 84, 220} : (Color){235, 230, 190, 180});
-        DrawLine3D(to_vector3(tracer->from), to_vector3(tracer->to), color);
-    }
     for (i = 0; i < game->combat.impact_count; ++i) {
         const strike_combat_impact *impact = &game->combat.impacts[i];
         DrawSphere(to_vector3(impact->position), 0.045f, (Color){244, 202, 130, 210});
@@ -439,10 +433,9 @@ int main(int argc, char **argv)
             EndShaderMode();
             EndMode3D();
         }else{
-        BeginMode3D(make_camera(&game));
-        draw_world(surface,&game, remote_network_state,
-                   network_enabled ? &network_events : NULL);
-        EndMode3D();
+        Camera3D camera=make_camera(&game);
+        BeginMode3D(camera);
+        draw_world(surface,&game,remote_network_state,network_enabled?&network_events:NULL);
         const strike_player *player=&game.runtime.player;
         const strike_weapon *active=strike_player_weapon_const(player);
         if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
@@ -452,9 +445,11 @@ int main(int argc, char **argv)
             phase+=speed*step*2.35f;
             stride+=(fminf(speed/5,1)-stride)*step*13;
         }
-        if(active && strike_player_alive(player) && !player->scoped && GetScreenHeight()>0){
-            bool ct=game.runtime.match.player_team==STRIKE_TEAM_DEFEND;
-            strike_pose pose=strike_pose_sample(active,ct,clock_time,phase,stride,
+        bool visible=active && strike_player_alive(player) && !player->scoped && GetScreenHeight()>0;
+        bool ct=game.runtime.match.player_team==STRIKE_TEAM_DEFEND;
+        strike_pose pose={0};
+        if(visible){
+            pose=strike_pose_sample(active,ct,clock_time,phase,stride,
                                                 fminf(8,fmaxf(-8,player->vel.y)));
             if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
                 const strike_input_frame *f=strike_game_loop_input(&game);
@@ -466,6 +461,16 @@ int main(int argc, char **argv)
                 land*=expf(-dt*9);
             }
             pose.yaw+=turn;pose.roll+=turn;pose.pitch+=tilt;pose.y-=land;
+            Vector3 start;
+            if(game.combat.tracer_count && active->since_shot<.061f &&
+               active->since_equip>=active->since_shot && sl_muzzle_world(active,pose,camera,&start)){
+                const strike_combat_tracer *shot=&game.combat.tracers[game.combat.tracer_count-1];
+                Color color=shot->headshot?GOLD:shot->hit?ORANGE:(Color){255,231,173,255};
+                DrawLine3D(start,to_vector3(shot->to),Fade(color,fminf(1,shot->life*30)));
+            }
+        }
+        EndMode3D();
+        if(visible){
             sl_style_view(ui.bag.item[player->current],ui.bag.gloves,false);
             strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
         }

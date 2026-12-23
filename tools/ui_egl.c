@@ -37,9 +37,9 @@ int main(int argc,char **argv){
  sl_ui u;
  sl_ui_init(&u,&game);
  assert(u.font.glyphCount>150);
- const int clicks[][2]={{0,0},{870,60},{440,277},{516,178},{700,60},{0,0},{140,270},
+ const int clicks[][2]={{0,0},{870,60},{440,277},{516,178},{712,175},{198,410},{355,410},{521,410},{779,380},{700,60},{0,0},{140,270},
     {0,0},{470,60},{336,381},{247,570},{0,0},{565,162},{0,0}};
- for(int i=0;i<14;i++){
+ for(int i=0;i<19;i++){
     rlClearColor(139,186,215,255);rlClearScreenBuffers();
     rlEnableDepthTest();
     rlMatrixMode(RL_MODELVIEW);
@@ -60,9 +60,13 @@ int main(int argc,char **argv){
     assert(glGetError()==0);
     if(i==2)assert(game.settings.sensitivity>4);
     if(i==3)assert(u.tab==1);
-    if(i==7)assert(u.page==2);
-    if(i==10)assert(game.buy_open && game.runtime.level.map_id==STRIKE_MAP_RANGE);
-    if(i==12)assert(!game.buy_open && game.runtime.player.current==6);
+    if(i==5)assert(game.settings.max_fps==60);
+    if(i==6)assert(game.settings.max_fps==120);
+    if(i==7)assert(game.settings.max_fps==0);
+    if(i==8)assert(game.settings.max_fps==120 && !game.settings.vsync);
+    if(i==12)assert(u.page==2);
+    if(i==15)assert(game.buy_open && game.runtime.level.map_id==STRIKE_MAP_RANGE);
+    if(i==17)assert(!game.buy_open && game.runtime.player.current==6);
     static unsigned char pixels[H][W*3];
     glReadPixels(0,0,W,H,0x1907,0x1401,pixels);
     char name[64];sprintf(name,"build/ui%02d.ppm",i);

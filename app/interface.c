@@ -118,16 +118,24 @@ static void options(canvas *c,strike_game_loop *g)
         s->fov=slider(c,155,235,"Угол обзора",s->fov,60,110,1);
         int limit=(int)slider(c,155,320,"Лимит FPS (0 без лимита)",(float)s->max_fps,0,1000,1);
         if(limit!=s->max_fps){s->max_fps=limit==0?0:limit<30?30:limit;SetTargetFPS(s->max_fps);}
-        if(button(c,155,406,438,49,"Показывать FPS",s->show_fps))s->show_fps=!s->show_fps;
-        if(button(c,155,467,438,49,"Сглаживание 4x",s->msaa))s->msaa=!s->msaa;
+        const int caps[]={60,120,0};
+        const char *titles[]={"60 FPS","120 FPS","Без лимита"};
+        for(int i=0;i<3;i++){
+            if(button(c,155+148*i,389,142,40,titles[i],s->max_fps==caps[i])){
+                s->max_fps=caps[i];
+                SetTargetFPS(s->max_fps);
+            }
+        }
+        if(button(c,155,442,438,45,"Показывать FPS",s->show_fps))s->show_fps=!s->show_fps;
+        if(button(c,155,499,438,45,"Сглаживание 4x",s->msaa))s->msaa=!s->msaa;
         if(button(c,675,232,444,49,"Вертикальная синхронизация",s->vsync))s->vsync=!s->vsync;
         if(button(c,675,295,444,49,TextFormat("Разрешение   %d x %d",s->res_w,s->res_h),false)){
             int next=s->res_w==1280?1600:s->res_w==1600?1920:s->res_w==1920?960:1280;
             s->res_w=next;s->res_h=next*9/16;
             if(next==960)s->res_h=600;
         }
-        if(button(c,675,358,444,49,"Для ноутбука   /   1280 x 720",false)){
-            s->res_w=1280;s->res_h=720;s->msaa=false;s->vsync=false;s->max_fps=0;s->quality=0;SetTargetFPS(0);
+        if(button(c,675,358,444,49,"Для ноутбука   /   720p   120 FPS",false)){
+            s->res_w=1280;s->res_h=720;s->msaa=false;s->vsync=false;s->max_fps=120;s->quality=0;SetTargetFPS(s->max_fps);
         }
         if(button(c,675,421,444,49,"Упрощённые модели ботов",s->quality==0))s->quality=s->quality?0:2;
         label(c,675,488,16,muted,"Разрешение, VSync и MSAA после перезапуска");

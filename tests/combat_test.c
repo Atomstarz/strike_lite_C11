@@ -65,6 +65,8 @@ int main(void)
     assert(combat.shots_fired == 1);
     assert(combat.tracer_count == 1);
     assert(combat.tracers[0].life > 0.0f);
+    assert(mv_vec3_length(mv_vec3_sub(combat.tracers[0].from,strike_player_eye_position(&runtime.player)))<.0001f);
+    assert(mv_vec3_length(mv_vec3_sub(combat.tracers[0].to,result.end_position))<.0001f);
     assert(result.hit);
     assert(result.target_id == runtime.enemies[target_index].id);
     assert(runtime.enemies[target_index].hp < 100.0f);

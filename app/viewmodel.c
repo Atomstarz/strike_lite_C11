@@ -167,17 +167,60 @@ static void blade(const char *id,float spin,Color skin,Color trim)
     }
     rlPopMatrix();
 }
+static float barrel_end(const strike_weapon *w)
+{
+    const char *id=w->def.id;
+    if(w->def.slot==1)return !strcmp(id,"deagle")?-23.f:-18.f;
+    if(w->def.sound==2)return !strcmp(id,"ssg")?-69.f:-78.f;
+    return !strcmp(w->def.visual,"ak47")?-62.f:-55.f;
+}
+static float muzzle_end(const strike_weapon *w)
+{
+    bool suppressed=!strcmp(w->def.id,"usp") || !strcmp(w->def.id,"m4s");
+    return barrel_end(w)-(suppressed?16.f:0.f);
+}
+static const float hand_fov=61.f;
+static void apply_pose(strike_pose p)
+{
+    rlTranslatef(p.x,p.y,p.z);
+    rlRotatef(p.yaw,0,1,0);
+    rlRotatef(p.pitch,1,0,0);
+    rlRotatef(p.roll,0,0,1);
+}
+
+/* Both passes use the same aspect ratio, but different vertical FOVs.
+   Place the start just in front of the camera along the projected muzzle ray.
+   World depth still clips the far part of the tracer, and the gun draws over it. */
+bool sl_muzzle_world(const strike_weapon *w,strike_pose pose,Camera3D camera,Vector3 *start)
+{
+    if(!w || w->def.melee || !start)return false;
+    rlPushMatrix();
+    apply_pose(pose);
+    Vector3 m=Vector3Transform(V(0,.6f,muzzle_end(w)),rlGetMatrixTransform());
+    rlPopMatrix();
+    if(m.z>=-1)return false;
+    Vector3 forward=Vector3Normalize(Vector3Subtract(camera.target,camera.position));
+    Vector3 right=Vector3Normalize(Vector3CrossProduct(forward,camera.up));
+    Vector3 up=Vector3CrossProduct(right,forward);
+    float depth=.08f;
+    float scale=-depth*tanf(camera.fovy*DEG2RAD*.5f)/(m.z*tanf(hand_fov*DEG2RAD*.5f));
+    *start=Vector3Add(camera.position,Vector3Scale(forward,depth));
+    *start=Vector3Add(*start,Vector3Scale(right,m.x*scale));
+    *start=Vector3Add(*start,Vector3Scale(up,m.y*scale));
+    return true;
+}
+
 static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color trim)
 {
     bool pistol=w->def.slot==1,ak=!strcmp(w->def.visual,"ak47"),scope=w->def.sound==2;
     const char *id=w->def.id;
-    bool silent=!strcmp(id,"usp") || !strcmp(id,"m4s");
+
     bool heavy=!strcmp(id,"deagle");
-    float muzzle=pistol?(heavy?-23:-18):scope?(!strcmp(id,"ssg")?-69:-78):ak?-62:-55;
-    if(silent){
-        tube(.6f,muzzle+2,muzzle-16,1.98f,black);
-        tube(.6f,muzzle-14,muzzle-15,2,steel);
-        muzzle-=16;
+    float muzzle=muzzle_end(w);
+    float barrel=barrel_end(w);
+    if(muzzle<barrel){
+        tube(.6f,barrel+2,muzzle,1.98f,black);
+        tube(.6f,muzzle+2,muzzle+1,2,steel);
     }
     if(!strcmp(id,"galil"))shell(1,-23,-39,2.9f,2.6f,steel);
     if(!strcmp(id,"famas"))shell(-2,17,5,3.06f,4.05f,black);
@@ -295,16 +338,13 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
     skin.a=(unsigned char)(255-(finish.finish?finish.finish:ct?10:11)-20*finish.wear);
     Matrix proj=rlGetMatrixProjection(),view=rlGetMatrixModelview();
     rlDrawRenderBatchActive();
-    rlSetMatrixProjection(MatrixPerspective(61*DEG2RAD,aspect,1,200));
+    rlSetMatrixProjection(MatrixPerspective(hand_fov*DEG2RAD,aspect,1,200));
     rlSetMatrixModelview(MatrixIdentity());
     rlEnableDepthTest();
     rlDisableColorBlend();
     BeginShaderMode(shader);
     rlPushMatrix();
-    rlTranslatef(p.x,p.y,p.z);
-    rlRotatef(p.yaw,0,1,0);
-    rlRotatef(p.pitch,1,0,0);
-    rlRotatef(p.roll,0,0,1);
+    apply_pose(p);
     if(w->def.melee) {
         skin.a=255;
         blade(w->def.id,p.spin,skin,trim);
