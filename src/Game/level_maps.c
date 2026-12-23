@@ -241,10 +241,75 @@ static void build_obelisk(strike_level *l)
     holds(l,(mv_vec3[]){V(-25,0,-10),V(-12.5f,0,-17),V(26,0,-10),V(15,0,-15),V(0,0,-10)},(mv_vec3[]){V(-5,0,-6),V(5,0,-6),V(-2,0,-5),V(2,0,-5),V(0,0,-6.5f)},(mv_vec3[]){V(-7,0,-22),V(7,0,-22),V(-6,0,-29),V(6,0,-29),V(0,0,-24.5f)},(mv_vec3[]){V(-6,0,-12),V(0,0,-10.5f),V(6,0,-12)});
 }
 
+/* A ruined western keep, a freight yard and the turbine hall. */
+static void build_foundry(strike_level *l)
+{
+    const mv_vec3 stone=V(176,161,136), slate=V(107,114,122), teal=V(54,116,124);
+    const mv_vec3 zinc=V(166,185,189), rust=V(192,78,40), oak=V(168,117,64);
+    const strike_material c=STRIKE_MAT_CONCRETE,m=STRIKE_MAT_METAL,w=STRIKE_MAT_WOOD;
+    static const float entry[]={-26,-20,-3,3,18,24}, cross[]={-7,-3,7,11};
+    static const float gates[]={-28,-24,-17,-13,-5,2,14,19,25,29};
+    static const float back[]={-26,-22,-15,-11};
+    atmosphere(l,V(-.5f,-.8f,-.3f),V(205,219,222),V(81,146,193),22,75);
+    outer(l,c,slate,6);
+    gaps_z(l,17,-32,32,entry,COUNT(entry),1,5,c,stone,3.8f);
+    gaps_z(l,-9,-32,32,gates,COUNT(gates),1,5,c,stone,3.6f);
+    gaps_x(l,-10,-9,17,cross,COUNT(cross),1,6,c,stone,3.5f);
+    gaps_x(l,10,-9,17,cross,COUNT(cross),1,6,m,teal,3.5f);
+    gaps_x(l,-9,-32,-9,back,COUNT(back),1,5,c,stone,3.6f);
+    gaps_x(l,9,-32,-9,back,COUNT(back),1,5,m,zinc,3.6f);
+    for(int i=0;i<2;i++){
+        float s=i?1:-1;
+        box(l,14*s,23,6,2.4f,2.5f,m,i?teal:rust);
+        box(l,27*s,26,4,5,4,c,stone);
+        box(l,6*s,14,2,2,1.3f,w,oak);
+        pillar(l,s*3.6f,17,1.4f,6.6f,c,slate);
+        box(l,5*s,-19,2,4,2,m,teal);
+        box(l,6*s,-26,2,2,1.2f,w,oak);
+    }
+    /* Raised west gallery and a staggered pair of ruined walls. */
+    platform(l,-32,-27,-27,-17,2.4f,c,stone);
+    stairs_z(l,-31,-28,-12.5f,-1,6,c,stone);
+    wall_x(l,-27,-26,-20,.6f,3.2f,c,slate);
+    for(int i=0;i<10;i++) pillar(l,-31.6f,-26+5*(float)i,.9f,8,c,stone);
+    for(int i=0;i<16;i++) pillar(l,-31+2*(float)i,17,.85f,5.9f,c,stone);
+    box(l,-23,10,7,1,1.55f,c,stone);
+    box(l,-17,2,1,7,3.5f,c,stone);
+    box(l,-24,-4,3,3,1.3f,w,oak);
+    pillar(l,-23,-17,2,5,c,stone);
+    box(l,-16,-20,3,2,1.4f,w,oak);
+    box(l,-21,-25,4,2,2.5f,c,stone);
+    box(l,-3,7,7,2.5f,2.6f,m,rust);
+    box(l,4,-3,6,2.4f,2.5f,m,teal);
+    box(l,-5,-5,2,2,1.25f,w,oak);
+    box(l,6,6,2,2,1.25f,w,oak);
+    /* East loading bay, overhead gantries and turbine housings. */
+    box_y(l,10,6,-29,32,6.4f,12,m,zinc);
+    for(int i=0;i<6;i++){
+        float z=10-7*(float)i;
+        pillar(l,30,z,1,6,m,rust);
+        box_y(l,10,5.3f,z,31,6,z+.5f,m,rust);
+    }
+    box(l,18,9,2.5f,6,2.6f,m,teal);
+    box(l,25,2,6,2.5f,2.6f,m,rust);
+    box(l,15,-3,2,2,1.4f,w,oak);
+    box(l,15,-17,3,4,4,m,teal);
+    box(l,25,-21,4,4,4,m,teal);
+    box(l,21,-14,2,2,1.2f,w,oak);
+    set_core(l,0,-24,teal);
+    spawns(l,-8,4,28,-6,3,-29);
+    zones(l,V(-19,0,-17),5,V(20,0,-19),5,V(0,0,1),4.5f);
+    holds(l,(mv_vec3[]){V(-25,0,-15),V(-13,0,-23),V(27,0,-16),V(18,0,-24),V(0,0,-16)},
+        (mv_vec3[]){V(-7,0,-2),V(-3,0,-6),V(0,0,-4),V(4,0,-7),V(7,0,0)},
+        (mv_vec3[]){V(-6,0,-23),V(6,0,-23),V(-4,0,-28),V(4,0,-28),V(0,0,-21)},
+        (mv_vec3[]){V(-2,0,-17),V(0,0,-15),V(2,0,-17)});
+}
+
 bool strike_level_build_map(strike_level *level, int map_id)
 {
     if (level == NULL) return false;
     switch (map_id) {
+        case STRIKE_MAP_FOUNDRY: build_foundry(level); break;
         case STRIKE_MAP_DEPOT: build_depot(level); break;
         case STRIKE_MAP_SILO: build_silo(level); break;
         case STRIKE_MAP_OBELISK: build_obelisk(level); break;

@@ -14,7 +14,7 @@ extern "C" {
 
 #define STRIKE_LEVEL_HALF_SIZE 32.0f
 #define STRIKE_LEVEL_STEP_HEIGHT 0.45f
-#define STRIKE_LEVEL_MAP_COUNT 4
+#define STRIKE_LEVEL_MAP_COUNT 5
 
 typedef enum strike_material {
     STRIKE_MAT_FLOOR = 0,
@@ -63,7 +63,8 @@ typedef enum strike_map_id {
     STRIKE_MAP_CITADEL = 0,
     STRIKE_MAP_DEPOT = 1,
     STRIKE_MAP_SILO = 2,
-    STRIKE_MAP_OBELISK = 3
+    STRIKE_MAP_OBELISK = 3,
+    STRIKE_MAP_FOUNDRY = 4
 } strike_map_id;
 
 typedef struct strike_level {
