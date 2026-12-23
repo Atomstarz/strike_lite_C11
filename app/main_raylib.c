@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "surfaces.h"
 
 #include "Engine/input.h"
 #include "Game/game_loop.h"
@@ -60,19 +61,6 @@ static void ray_set_cursor_captured(void *context, bool captured)
     else EnableCursor();
 }
 
-static Color color_from_rgb(mv_vec3 rgb, unsigned char alpha)
-{
-    Color color;
-    float r = fminf(fmaxf(rgb.x, 0.0f), 255.0f);
-    float g = fminf(fmaxf(rgb.y, 0.0f), 255.0f);
-    float b = fminf(fmaxf(rgb.z, 0.0f), 255.0f);
-    color.r = (unsigned char)r;
-    color.g = (unsigned char)g;
-    color.b = (unsigned char)b;
-    color.a = alpha;
-    return color;
-}
-
 static Vector3 to_vector3(mv_vec3 value)
 {
     Vector3 result = {value.x, value.y, value.z};
@@ -119,28 +107,13 @@ static Camera3D make_camera(const strike_game_loop *game)
     return camera;
 }
 
-static void draw_world(const strike_game_loop *game, const strike_net_state *remote,
+static void draw_world(Shader surface, const strike_game_loop *game, const strike_net_state *remote,
                        const strike_net_event_list *network_events)
 {
     const strike_match_runtime *runtime = &game->runtime;
     const strike_level *level = &runtime->level;
     size_t i;
-    const float ground_size = STRIKE_LEVEL_HALF_SIZE * 2.0f;
-
-    DrawPlane((Vector3){0.0f, -0.035f, 0.0f}, (Vector2){ground_size, ground_size},
-              (Color){72, 78, 70, 255});
-    for (i = 0; i < level->box_count; ++i) {
-        const strike_level_box *box = &level->boxes[i];
-        const mv_vec3 center = strike_aabb_center(box->box);
-        const mv_vec3 size = strike_aabb_size(box->box);
-        const Vector3 position = to_vector3(center);
-        const Vector3 dimensions = to_vector3(size);
-        const Color color = color_from_rgb(box->color, 255);
-        DrawCube(position, dimensions.x, dimensions.y, dimensions.z, color);
-        if (box->material == STRIKE_MAT_METAL)
-            DrawCubeWires(position, dimensions.x, dimensions.y, dimensions.z,
-                          (Color){38, 45, 54, 255});
-    }
+    strike_draw_level(level,surface);
 
     if (runtime->match.mode == STRIKE_MODE_DEFUSAL) {
         const strike_zone zones[2] = {level->site_a, level->site_b};
@@ -151,8 +124,6 @@ static void draw_world(const strike_game_loop *game, const strike_net_state *rem
             DrawCylinderWires((Vector3){zones[i].pos.x, 0.025f, zones[i].pos.z},
                               zones[i].radius, zones[i].radius, 0.05f, 28,
                               (Color){240, 178, 70, 210});
-            DrawText(i == 0 ? "A" : "B", (int)(zones[i].pos.x * 10.0f),
-                     (int)(zones[i].pos.z * 10.0f), 18, (Color){255, 215, 120, 255});
         }
         if (runtime->objectives.bomb_state == STRIKE_BOMB_DROPPED ||
             runtime->objectives.bomb_state == STRIKE_BOMB_PLANTED) {
@@ -395,15 +366,28 @@ int main(int argc, char **argv)
     input_backend.mouse_wheel = ray_mouse_wheel;
     input_backend.set_cursor_captured = ray_set_cursor_captured;
 
+#if defined(__linux__)
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) {
+        TraceLog(LOG_WARNING,"No desktop display available. Run Strike Lite in a desktop session.");
+        return 1;
+    }
+#endif
     SetConfigFlags(FLAG_MSAA_4X_HINT | (settings.vsync ? FLAG_VSYNC_HINT : 0));
     InitWindow(settings.res_w > 0 ? settings.res_w : APP_DEFAULT_WIDTH,
                settings.res_h > 0 ? settings.res_h : APP_DEFAULT_HEIGHT, APP_TITLE);
+    if (!IsWindowReady()) return 1;
     SetTargetFPS(settings.max_fps > 0 ? settings.max_fps : 144);
     SetExitKey(KEY_NULL);
     memset(&audio, 0, sizeof(audio));
     if (!strike_raylib_audio_init(&audio, settings.volume))
         TraceLog(LOG_WARNING, "Audio device unavailable; continuing without sound");
 
+    int saved_map=settings.map, saved_side=settings.side;
+    if (argc>1 && strcmp(argv[1],"--foundry")==0) {
+        settings.map=STRIKE_MAP_FOUNDRY;
+        if (argc>2 && strcmp(argv[2],"ct")==0) settings.side=1;
+        if (argc>2 && strcmp(argv[2],"t")==0) settings.side=0;
+    }
     if (!strike_game_loop_init(&game, &settings, &weapons, NULL, &input_backend,
                                UINT64_C(0x51A7E11E), on_runtime_event, NULL)) {
         TraceLog(LOG_ERROR, "Could not initialize the C11 game runtime");
@@ -421,6 +405,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    Shader surface=strike_surface_shader(false), hand=strike_surface_shader(true);
+    float clock_time=0, phase=0, stride=0;
     while (running && !WindowShouldClose() && !game.quit_requested) {
         const float dt = GetFrameTime();
         const unsigned long shots_before_update = game.combat.shots_fired;
@@ -511,17 +497,36 @@ int main(int argc, char **argv)
         else buy_message[0] = '\0';
 
         BeginDrawing();
-        ClearBackground((Color){118, 143, 164, 255});
+        ClearBackground((Color){139, 186, 215, 255});
         BeginMode3D(make_camera(&game));
-        draw_world(&game, remote_network_state,
+        draw_world(surface,&game, remote_network_state,
                    network_enabled ? &network_events : NULL);
         EndMode3D();
+        const strike_player *player=&game.runtime.player;
+        const strike_weapon *active=strike_player_weapon_const(player);
+        if(game.state==STRIKE_GAME_LOOP_PLAYING){
+            float speed=hypotf(player->vel.x,player->vel.z);
+            float step=fminf(dt,.05f);
+            clock_time+=step;
+            phase+=speed*step*2.35f;
+            stride+=(fminf(speed/5,1)-stride)*step*13;
+        }
+        if(active && strike_player_alive(player) && !player->scoped && GetScreenHeight()>0){
+            bool ct=game.runtime.match.player_team==STRIKE_TEAM_DEFEND;
+            strike_pose pose=strike_pose_sample(active,ct,clock_time,phase,stride,
+                                                fminf(8,fmaxf(-8,player->vel.y)));
+            strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
+        }
         draw_hud(&game, show_fps, network_enabled ? &network : NULL);
         draw_overlay(&game, selected_buy_item, buy_message);
         EndDrawing();
     }
 
     strike_input_set_captured(&game.input, false);
+    UnloadShader(surface);
+    UnloadShader(hand);
+    game.settings.map=saved_map;
+    game.settings.side=saved_side;
     (void)strike_settings_save(&game.settings, "settings.cfg");
     strike_game_loop_destroy(&game);
     strike_raylib_audio_destroy(&audio);
