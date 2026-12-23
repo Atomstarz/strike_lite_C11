@@ -25,6 +25,10 @@ static void test_map_builds(void)
         CHECK(level.site_a.radius > 0.0f && level.site_b.radius > 0.0f);
         CHECK(level.attack_spawn[0].z > 0.0f);
         CHECK(level.defense_spawn[0].z < 0.0f);
+        for(int j=0;j<5;j++){
+            CHECK(!strike_level_overlaps_any(&level,strike_make_body(level.attack_spawn[j],.35f,1.8f)));
+            CHECK(!strike_level_overlaps_any(&level,strike_make_body(level.defense_spawn[j],.35f,1.8f)));
+        }
         strike_level_destroy(&level);
     }
 }

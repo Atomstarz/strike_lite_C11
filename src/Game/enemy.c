@@ -277,7 +277,7 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
         mv_vec3 target_direction;
         float distance;
         bool aimed;
-        float chance;
+
         if (previous != STRIKE_ENEMY_ATTACK) {
             enemy->fire_timer = random_range(enemy, 0.3f, 0.6f) / enemy->skill;
             enemy->burst_left = 0;
@@ -309,21 +309,25 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
             event.from = strike_enemy_gun_position(enemy);
             enemy->flash = 0.06f;
             enemy->noise_timer = 0.4f;
-            chance = (0.7f - distance * 0.025f) * enemy->skill *
-                     (seen->crouching ? 0.8f : 1.0f);
-            chance = clamp_float(chance, 0.08f, 0.85f);
-            event.hit = random_range(enemy, 0.0f, 1.0f) < chance;
+            /* Accuracy changes angular error, not whether an already
+               traced bullet is allowed to hit. Sight and gun origins differ. */
+            float error=(.14f+distance*(enemy->rifle?.032f:.046f))/enemy->skill;
+            float dx=random_range(enemy,-error,error);
+            float dy=random_range(enemy,-error,error);
+            mv_vec3 aim=mv_vec3_add(seen->pos,mv_vec3_make(-target_direction.z*dx,
+                    (seen->crouching?.84f:1.13f)+dy,target_direction.x*dx));
+            mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(aim,event.from));
+            float depth=distance+3,wall=depth;
+            strike_aabb body=strike_make_body(seen->pos,.35f,seen->crouching?1.35f:1.8f);
+            event.hit=strike_ray_aabb(event.from,dir,body,&depth);
+            if(world && world->raycast && world->raycast(world->context,event.from,dir,depth,&wall)){
+                depth=wall;
+                event.hit=false;
+            }
+            event.to=mv_vec3_add(event.from,mv_vec3_scale(dir,depth));
             event.damage = enemy->rifle ?
                 9.0f + random_range(enemy, 0.0f, 3.0f) :
                 5.0f + random_range(enemy, 0.0f, 2.0f);
-            if (event.hit) {
-                event.to = mv_vec3_add(seen->pos, mv_vec3_make(0.0f, 1.0f, 0.0f));
-            } else {
-                event.to = mv_vec3_add(seen->pos,
-                    mv_vec3_make(random_range(enemy, -1.2f, 1.2f),
-                                 random_range(enemy, 0.2f, 1.6f),
-                                 random_range(enemy, -1.2f, 1.2f)));
-            }
         }
         break;
     }

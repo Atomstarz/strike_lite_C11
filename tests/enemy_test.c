@@ -24,6 +24,14 @@ static bool mock_raycast(void *context, mv_vec3 origin, mv_vec3 direction,
     return world->block_sight;
 }
 
+static bool low_wall(void *context,mv_vec3 origin,mv_vec3 direction,float limit,float *hit)
+{
+    (void)context; (void)direction;
+    if(origin.y>=1.55f || limit<1)return false;
+    *hit=1;
+    return true;
+}
+
 static void mock_move(void *context, mv_vec3 *position, mv_vec3 *velocity,
                       float radius, float height, float dt)
 {
@@ -114,6 +122,14 @@ static void test_visibility_attack_and_fire(void)
     assert(event.damage >= 5.0f && event.damage <= 7.0f);
     assert(enemy.flash > 0.0f);
     assert(strike_enemy_noise(&enemy) == 30.0f);
+    world.raycast=low_wall;
+    enemy.hold=true;
+    for(i=0;i<180;i++){
+        event=strike_enemy_update(&enemy,1.f/60,&world,&target,1);
+        if(event.fired)break;
+    }
+    assert(event.fired && !event.hit);
+    assert(fabsf(mv_vec3_length(mv_vec3_sub(event.to,event.from))-1)<.01f);
 }
 
 static void test_hearing_chase_and_path(void)
