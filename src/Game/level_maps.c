@@ -305,10 +305,87 @@ static void build_foundry(strike_level *l)
         (mv_vec3[]){V(-2,0,-17),V(0,0,-15),V(2,0,-17)});
 }
 
+/* Each arena shares the same spawn and objective conventions. */
+static void arena(strike_level *l,int id)
+{
+    const mv_vec3 steel=V(65,118,132),ochre=V(188,92,42),oak=V(159,119,76);
+    const mv_vec3 stone=V(175,162,136),slate=V(102,110,118),zinc=V(165,180,185);
+    const strike_material m=STRIKE_MAT_METAL,c=STRIKE_MAT_CONCRETE,w=STRIKE_MAT_WOOD;
+    bool keep=id==STRIKE_MAP_BASTION,plant=id==STRIKE_MAP_RELAY;
+    outer(l,keep?c:m,keep?stone:steel,7);
+    spawns(l,-8,4,28,-8,4,-28);
+    zones(l,V(-20,0,-16),5,V(20,0,-16),5,V(0,0,0),4);
+    set_core(l,0,-24,steel);
+    holds(l,(mv_vec3[]){V(-21,0,-19),V(-16,0,-15),V(24,0,-17),V(18,0,-20),V(0,0,-13)},
+        (mv_vec3[]){V(-4,0,-2),V(-2,0,-4),V(0,0,-3),V(2,0,-4),V(4,0,-2)},
+        (mv_vec3[]){V(-6,0,-23),V(6,0,-23),V(-4,0,-28),V(4,0,-28),V(0,0,-21)},
+        (mv_vec3[]){V(-2,0,-17),V(0,0,-15),V(2,0,-17)});
+    if(id==STRIKE_MAP_RANGE){
+        for(int i=0;i<6;i++)for(int s=-1;s<=1;s+=2){
+            float z=21-8*(float)i;
+            pillar(l,15*(float)s,z,1,5,m,ochre);
+            box(l,21*(float)s,z,10,1,2,m,steel);
+        }
+        box_y(l,-16,5,19,16,5.3f,31,m,zinc);
+        return;
+    }
+    for(int j=-1;j<=1;j+=2){
+        float s=(float)j;
+        box(l,24*s,-12,3,2,1.35f,w,oak);
+        box(l,17*s,-21,4,2,2.4f,keep?c:m,keep?slate:ochre);
+        box(l,8*s,-15,2,5,2.8f,keep?c:m,keep?stone:steel);
+        if(keep){
+            for(int i=0;i<10;i++)pillar(l,s*31.3f,-26+5*(float)i,1.5f,8,c,slate);
+            pillar(l,s*15,14,6,9,c,stone);
+            pillar(l,s*13,-5,4,7,c,stone);
+            wall_x(l,22*s,-6,9,1,3.8f,c,slate);
+            wall_z(l,4,7*s-3,7*s+3,1,2,c,stone);
+            box(l,s*26,18,3,3,1.2f,w,oak);
+        }else if(plant){
+            box_y(l,s*19-10,6,-24,s*19+10,6.4f,17,m,zinc);
+            for(int i=0;i<5;i++){
+                float z=15-9*(float)i;
+                pillar(l,s*10,z,1,6,m,steel);
+                pillar(l,s*28,z,1,6,m,steel);
+                box_y(l,19*s-9,5.2f,z,19*s+9,6,z+.6f,m,ochre);
+            }
+            box(l,18*s,5,5,5,4,m,steel);
+            box(l,24*s,13,3,3,2,m,zinc);
+            box(l,13*s,-6,4,2,2,m,ochre);
+        }else{
+            for(int i=0;i<3;i++){
+                float z=18-10*(float)i;
+                box(l,(i==1?23:14)*s,z,8,2.4f,2.6f,m,i==1?ochre:steel);
+                box(l,7*s,z-3,2,2,1.4f,w,oak);
+            }
+            box(l,25*s,23,4,6,5,m,zinc);
+            box(l,16*s,-8,2.4f,5,2.5f,m,ochre);
+        }
+    }
+    if(keep){
+        static const float gates[]={-26,-21,-4,4,21,26};
+        gaps_z(l,16,-32,32,gates,COUNT(gates),1,6,c,stone,4);
+        for(int i=0;i<21;i++)pillar(l,-30+3*(float)i,16,1,7,c,stone);
+        platform(l,-32,-23,-27,-12,2.4f,c,slate);
+        stairs_z(l,-31,-28,-7.5f,-1,6,c,stone);
+        box(l,0,9,4,2,1.2f,c,slate);
+    }else if(plant){
+        box_y(l,-11,3.2f,6,11,3.6f,10,m,steel);
+        stairs_z(l,-10,-6,16.75f,-1,9,c,slate);
+        stairs_z(l,6,10,-.75f,1,9,c,slate);
+        box(l,2,16,5,3,2,m,ochre);
+        box(l,-2,-7,7,3,2,m,steel);
+    }else{
+        box(l,1,10,2.5f,8,2.6f,m,ochre);
+        box(l,-2,-7,8,2.4f,2.6f,m,zinc);
+        box_y(l,-29,6,0,29,6.8f,2,m,ochre);
+    }
+}
 bool strike_level_build_map(strike_level *level, int map_id)
 {
     if (level == NULL) return false;
     switch (map_id) {
+        case STRIKE_MAP_FREIGHT: case STRIKE_MAP_BASTION: case STRIKE_MAP_RELAY: case STRIKE_MAP_RANGE: arena(level,map_id); break;
         case STRIKE_MAP_FOUNDRY: build_foundry(level); break;
         case STRIKE_MAP_DEPOT: build_depot(level); break;
         case STRIKE_MAP_SILO: build_silo(level); break;

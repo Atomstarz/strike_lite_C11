@@ -11,8 +11,8 @@ static void test_map_builds(void)
 {
     strike_level level;
     int map;
-    const size_t minimum_boxes[STRIKE_LEVEL_MAP_COUNT] = {70, 65, 60, 75, 80};
-    const char *names[STRIKE_LEVEL_MAP_COUNT] = {"Citadel", "Depot", "Silo", "Obelisk", "Foundry"};
+    const size_t minimum_boxes[STRIKE_LEVEL_MAP_COUNT] = {70, 65, 60, 75, 80, 25, 50, 35, 25};
+    const char *names[STRIKE_LEVEL_MAP_COUNT] = {"Citadel", "Depot", "Silo", "Obelisk", "Foundry","Freight","Bastion","Relay","Range"};
     for (map = 0; map < STRIKE_LEVEL_MAP_COUNT; ++map) {
         CHECK(strike_level_init(&level, map, 1234u));
         CHECK(level.map_id == (strike_map_id)map);

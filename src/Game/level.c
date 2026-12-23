@@ -11,6 +11,10 @@ const char *strike_level_map_name(int map_id)
     switch (map_id) {
         case STRIKE_MAP_DEPOT: return "Depot";
         case STRIKE_MAP_SILO: return "Silo";
+        case STRIKE_MAP_FREIGHT: return "Freight";
+        case STRIKE_MAP_BASTION: return "Bastion";
+        case STRIKE_MAP_RELAY: return "Relay";
+        case STRIKE_MAP_RANGE: return "Range";
         case STRIKE_MAP_FOUNDRY: return "Foundry";
         case STRIKE_MAP_OBELISK: return "Obelisk";
         default: return "Citadel";

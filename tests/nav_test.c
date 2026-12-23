@@ -117,7 +117,7 @@ static void test_original_maps_have_routes(void)
                                      STRIKE_ENEMY_PATH_MAX);
         assert(count > 0u);
         assert(count <= STRIKE_ENEMY_PATH_MAX);
-        if (map_id == STRIKE_MAP_FOUNDRY) {
+        if (map_id >= STRIKE_MAP_FOUNDRY) {
             for (int i=0; i<10; ++i) {
                 mv_vec3 p=i<5 ? level.attack_spawn[i] : level.defense_spawn[i-5];
                 assert(!strike_nav_is_blocked(&nav,(int)p.x+32,(int)p.z+32));

@@ -102,6 +102,11 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
 
     player_spawn = runtime->match.player_team == STRIKE_TEAM_ATTACK ?
         runtime->level.attack_spawn[0] : runtime->level.defense_spawn[0];
+    if(runtime->preferred_knife>0){
+        int id=runtime->preferred_knife-1;
+        for(size_t n=0;n<runtime->player.weapon_count;n++)
+            if(runtime->player.weapons[n].def.melee)runtime->player.owned[n]=(int)n==id;
+    }
     strike_player_reset(&runtime->player, player_spawn);
     runtime->player.hp = 100.0f;
     runtime->player.yaw = runtime->match.player_team == STRIKE_TEAM_ATTACK ?
@@ -295,6 +300,27 @@ bool strike_match_runtime_load_map(strike_match_runtime *runtime, int map_id)
     return true;
 }
 
+static void target_tick(strike_match_runtime *r,float dt)
+{
+    r->training_time+=dt;
+    for(int i=0;i<5;i++){
+        strike_enemy *e=&r->enemies[i];
+        float t=r->training_time+(float)i;
+        mv_vec3 p=mv_vec3_make((float)(i-2)*4+(i%2?1.8f*sinf(t*1.65f):0),0,13-(float)i*7);
+        if(!strike_enemy_alive(e)){
+            r->respawn[i]+=dt;
+            if(r->respawn[i]<.65f)continue;
+            strike_enemy_respawn(e,p,RUNTIME_PI);
+            r->respawn[i]=0;
+        }
+        e->pos=p;
+        e->armor=0;
+        e->hit_flash=fmaxf(0,e->hit_flash-dt);
+    }
+    strike_weapon *w=strike_player_weapon(&r->player);
+    if(w && !w->def.melee)w->reserve=w->def.mag_size*3;
+}
+
 bool strike_match_runtime_start(strike_match_runtime *runtime)
 {
     static const float difficulty_skill[3] = {0.7f, 1.0f, 1.35f};
@@ -339,6 +365,20 @@ bool strike_match_runtime_start(strike_match_runtime *runtime)
     runtime->objectives.enemies = runtime->enemies;
     runtime->objectives.enemy_count = runtime->enemy_count;
     runtime_start_world_round(runtime);
+    if(runtime->level.map_id==STRIKE_MAP_RANGE){
+        runtime->match.phase=STRIKE_MATCH_LIVE;
+        runtime->training_time=0;
+        strike_player_reset(&runtime->player,mv_vec3_make(0,0,23));
+        runtime->player.yaw=0;
+        runtime->enemy_count=5;
+        for(i=0;i<5;i++){
+            strike_enemy_init(&runtime->enemies[i],mv_vec3_make(0,0,0),1,
+                 runtime->match.player_team==STRIKE_TEAM_ATTACK?STRIKE_TEAM_DEFEND:STRIKE_TEAM_ATTACK,
+                 (int)i+1,strike_rng_next(&runtime->rng));
+            runtime->respawn[i]=0;
+        }
+        target_tick(runtime,0);
+    }
     return true;
 }
 
@@ -351,6 +391,10 @@ void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
     if (runtime == NULL || !runtime->started || !isfinite(dt) || dt <= 0.0f)
         return;
 
+    if(runtime->level.map_id==STRIKE_MAP_RANGE){
+        if(!buy_open)target_tick(runtime,dt);
+        return;
+    }
     phase_before = runtime->match.phase;
     update_event = strike_match_session_update(&runtime->match, dt);
     if (update_event == STRIKE_MATCH_UPDATE_NEXT_ROUND) {

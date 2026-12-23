@@ -160,6 +160,10 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
 bool strike_game_loop_try_buy(strike_game_loop *game, int item)
 {
     if (game == NULL || !game->initialized || !game->buy_open) return false;
+    if(game->runtime.level.map_id==STRIKE_MAP_RANGE && item>=0 && (size_t)item<game->runtime.weapons.count){
+        strike_player_give_weapon(&game->runtime.player,item);
+        return true;
+    }
     {
         const bool purchased = strike_match_runtime_try_buy(&game->runtime, item) == STRIKE_BUY_OK;
         if (purchased) emit_audio(game, STRIKE_SOUND_CLICK, 0.55f, 1.0f, 0.5f);
@@ -171,7 +175,7 @@ bool strike_game_loop_try_buy(strike_game_loop *game, int item)
 void strike_game_loop_set_buy_open(strike_game_loop *game, bool open)
 {
     if (game == NULL || game->state != STRIKE_GAME_LOOP_PLAYING ||
-        game->runtime.match.phase != STRIKE_MATCH_FREEZE ||
+        (game->runtime.match.phase != STRIKE_MATCH_FREEZE && game->runtime.level.map_id!=STRIKE_MAP_RANGE) ||
         !strike_player_alive(&game->runtime.player)) open = false;
     toggle_buy(game, open);
 }
@@ -231,13 +235,13 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
 
     player = &game->runtime.player;
     game->shot_noise = false;
-    if (input_copy.buy_pressed && game->runtime.match.phase == STRIKE_MATCH_FREEZE &&
+    if (input_copy.buy_pressed && (game->runtime.match.phase == STRIKE_MATCH_FREEZE || game->runtime.level.map_id==STRIKE_MAP_RANGE) &&
         strike_player_alive(player)) toggle_buy(game, !game->buy_open);
 
     if (game->buy_open) {
         strike_match_runtime_update(&game->runtime, dt, input_copy.use_held, true, false);
         strike_combat_update(&game->combat, dt);
-        if (game->runtime.match.phase != STRIKE_MATCH_FREEZE) toggle_buy(game, false);
+        if ((game->runtime.match.phase != STRIKE_MATCH_FREEZE && game->runtime.level.map_id!=STRIKE_MAP_RANGE)) toggle_buy(game, false);
         if (game->runtime.match.phase == STRIKE_MATCH_OVER) game->state = STRIKE_GAME_LOOP_MATCH_OVER;
         return;
     }

@@ -62,6 +62,8 @@ typedef struct strike_match_runtime {
     bool initialized;
     bool started;
     bool player_died_last_round;
+    int preferred_knife; /* index + 1, zero uses the default */
+    float training_time, respawn[5];
     int kills;
     strike_runtime_event_fn event_callback;
     void *event_context;
