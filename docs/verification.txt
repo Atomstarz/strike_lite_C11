@@ -1,0 +1,79 @@
+tests/audio_test.c
+audio_test: ok
+tests/combat_test.c
+combat_test: all checks passed
+tests/economy_test.c
+economy_test: all checks passed
+tests/enemy_test.c
+All enemy tests passed.
+tests/game_loop_test.c
+game_loop_test: all checks passed
+tests/input_test.c
+input_test: all checks passed
+tests/level_test.c
+All level tests passed.
+tests/log_test.c
+[    0.000] INFO  logger test value=42
+[    0.000] WARN  rotation is next
+[    0.000] INFO  second session
+All logger tests passed.
+tests/match_rules_test.c
+match_rules_test: all checks passed
+tests/match_runtime_test.c
+match_runtime_test: all checks passed
+tests/match_session_test.c
+match_session_test: all checks passed
+tests/movement_test.c
+Strike Lite C11 movement core: tickrate 64 Hz (dt 0.015625 s)
+run    : 215.0 / 215.0 u/s, 99% in 20 ticks
+walk   : 111.8 / 111.8 u/s, 99% in 8 ticks
+crouch : 73.1 / 73.1 u/s, 99% in 5 ticks
+jump peak: normal 57.0 u, crouch 69.0 u
+deterministic state hash: 055eff20c9f21895 / 055eff20c9f21895
+All movement-core tests passed.
+tests/nav_test.c
+All navigation tests passed.
+tests/net_udp_test.c
+net_udp_test: ok
+tests/objectives_test.c
+objectives_test: all checks passed
+tests/player_test.c
+All player tests passed.
+tests/pose_test.c
+pose_test: ok
+tests/settings_test.c
+All settings tests passed.
+tests/weapon_test.c
+All weapon tests passed.
+19 tests passed
+INFO: GLAD: OpenGL extensions loaded successfully
+INFO: GL: Supported extensions count: 309
+INFO: GL: OpenGL device information:
+INFO:     > Vendor:   Mesa
+INFO:     > Renderer: llvmpipe (LLVM 19.1.7, 256 bits)
+INFO:     > Version:  4.5 (Compatibility Profile) Mesa 25.0.7-2+deb13u1
+INFO:     > GLSL:     4.50
+INFO: GL: VAO extension detected, VAO functions loaded successfully
+INFO: GL: NPOT textures extension detected, full NPOT textures supported
+INFO: GL: DXT compressed textures supported
+INFO: GL: ETC2/EAC compressed textures supported
+INFO: TEXTURE: [ID 1] Texture loaded successfully (1x1 | R8G8B8A8 | 1 mipmaps)
+INFO: TEXTURE: [ID 1] Default texture loaded successfully
+INFO: SHADER: [ID 1] Vertex shader compiled successfully
+INFO: SHADER: [ID 2] Fragment shader compiled successfully
+INFO: SHADER: [ID 3] Program shader loaded successfully
+INFO: SHADER: [ID 3] Default shader loaded successfully
+INFO: RLGL: Render batch vertex buffers loaded successfully in RAM (CPU)
+INFO: RLGL: Render batch vertex buffers loaded successfully in VRAM (GPU)
+INFO: RLGL: Default OpenGL state initialized successfully
+INFO: SHADER: [ID 4] Vertex shader compiled successfully
+INFO: SHADER: [ID 5] Fragment shader compiled successfully
+INFO: SHADER: [ID 6] Program shader loaded successfully
+INFO: SHADER: [ID 4] Vertex shader compiled successfully
+INFO: SHADER: [ID 5] Fragment shader compiled successfully
+INFO: SHADER: [ID 7] Program shader loaded successfully
+Foundry simulation ticks 768, GL checks passed
+INFO: SHADER: [ID 7] Unloaded shader program data from VRAM (GPU)
+INFO: SHADER: [ID 6] Unloaded shader program data from VRAM (GPU)
+INFO: SHADER: [ID 3] Default shader unloaded successfully
+INFO: TEXTURE: [ID 1] Default texture unloaded successfully

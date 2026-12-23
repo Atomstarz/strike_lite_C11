@@ -2,3 +2,6 @@
 *.cfg
 *.log
 movement_test_config.cfg
+
+!assets/weapons/default_weapons.cfg
+!settings.cfg

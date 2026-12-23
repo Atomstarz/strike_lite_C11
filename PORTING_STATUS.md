@@ -12,7 +12,7 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [x] Economy: capped wallet, player weapon/armor/kit purchases and bot buy decisions
 - [x] Player core: movement integration, view/recoil, health, noise, loadout and switching
 - [x] Enemy bot core: target sensing, patrol/chase/attack states, burst fire, hit probability and damage/hitboxes
-- [x] Level geometry/collision and four original map layouts: Citadel, Depot, Silo and Obelisk
+- [x] Level geometry/collision and five maps: Citadel, Depot, Silo, Obelisk and Foundry
 - [x] Navigation grid and A* pathfinding, path straightening and Level/Enemy callback adapters
 - [x] Objective state machines: bomb pickup/drop/plant/beep/defuse/explosion, Push capture and Base Defense core damage
 - [x] Headless match runtime: map/nav setup, player/bot roster, team spawns, round reset, bot buying, bot AI ticking, damage/death handling and objective updates
@@ -20,10 +20,11 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [x] Player hitscan/melee combat: spread, head/body ray hits, material penetration, range falloff, armor, tracers and impacts
 - [x] Fixed-step game loop: input, movement, weapon state, scoping, firing/reload, buy/pause and match updates
 - [x] Procedural C11 PCM sound synthesis for the original 11 sound cues
-- [x] Raylib 5.x desktop prototype: first-person camera, primitive map/actor renderer, HUD, pause and buy overlays
+- [x] Raylib 5.x desktop prototype: first-person camera, material shaders and simplified actors, HUD, pause and buy overlays
 - [x] Raylib audio adapter with generated weapon/UI/hit sounds
 - [x] Linux/POSIX UDP transport compatible with original `SLMP` protocol v2: host/join, state snapshots, ping, event ACK/retry and timeout
 - [x] 18 standalone CTest executables, including loopback network, audio synthesis and game-loop callback tests
+- [x] C11 weapon poses, five procedural first-person models, team finishes and Foundry route checks
 - [ ] Full visual parity: original models, textures/material pipeline, viewmodels and animation system
 - [ ] Full menus/options and original UI/UX parity
 - [ ] Authoritative multiplayer: remote hit validation/application, server-owned rounds, map/rule negotiation, prediction/interpolation and robust reconnect UX
