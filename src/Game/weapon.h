@@ -66,7 +66,8 @@ typedef struct strike_weapon {
     float inspect_timer;
     float inspect_duration;
     float trick_spin_timer;
-    bool reloading;
+    bool reloading, empty_reload;
+    unsigned inspections, swings;
     int spray_index;
     strike_vec2 last_recoil;
     strike_rng rng;

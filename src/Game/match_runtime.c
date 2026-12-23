@@ -395,6 +395,7 @@ void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
         if(!buy_open)target_tick(runtime,dt);
         return;
     }
+    if(runtime->duel)return;
     phase_before = runtime->match.phase;
     update_event = strike_match_session_update(&runtime->match, dt);
     if (update_event == STRIKE_MATCH_UPDATE_NEXT_ROUND) {

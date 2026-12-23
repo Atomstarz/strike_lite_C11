@@ -467,6 +467,7 @@ bool strike_weapon_fire(strike_weapon *weapon)
     size_t index;
     if (weapon == NULL || weapon->cooldown > 0.0f || weapon->reloading || weapon->mag <= 0) return false;
     if (!weapon->def.melee) --weapon->mag;
+    else ++weapon->swings;
     weapon->cooldown = weapon->def.interval - weapon->cadence_credit;
     weapon->cadence_credit = 0;
     weapon->since_shot = 0.0f;
@@ -490,6 +491,7 @@ bool strike_weapon_start_reload(strike_weapon *weapon)
     if (weapon == NULL || weapon->def.melee || weapon->reloading ||
         weapon->mag == weapon->def.mag_size || weapon->reserve <= 0) return false;
     weapon->cadence_credit=0;
+    weapon->empty_reload=weapon->mag==0;
     weapon->reloading = true;
     weapon->reload_timer = weapon->def.reload_time;
     weapon->inspect_timer = -1.0f;
@@ -506,6 +508,7 @@ void strike_weapon_start_inspect(strike_weapon *weapon)
 {
     if (weapon == NULL || weapon->reloading) return;
     weapon->trick_spin_timer = -1.0f;
+    ++weapon->inspections;
     weapon->inspect_timer = 0.0f;
 }
 
@@ -526,6 +529,7 @@ void strike_weapon_cancel_inspect(strike_weapon *weapon)
 void strike_weapon_equip(strike_weapon *weapon)
 {
     if (weapon == NULL) return;
+    weapon->cadence_credit=0;
     weapon->cooldown = weapon->def.melee ? 0.25f : 0.35f;
     weapon->spray_index = 0;
     weapon->since_equip = 0.0f;

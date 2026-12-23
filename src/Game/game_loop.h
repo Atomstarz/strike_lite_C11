@@ -34,7 +34,7 @@ typedef struct strike_game_loop {
 
     strike_game_loop_state state;
     bool initialized;
-    bool buy_open;
+    bool buy_open, wait_release;
     bool quit_requested;
     bool shot_noise;
     bool jump_latch;

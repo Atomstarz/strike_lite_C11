@@ -4,6 +4,15 @@
 #include <string.h>
 
 #define V(x,y,z) (Vector3){x,y,z}
+static sl_style finish;
+static int gloves;
+static bool showroom;
+void sl_style_view(sl_style style,int glove_id,bool preview)
+{
+    finish=style;
+    gloves=glove_id;
+    showroom=preview;
+}
 static const Color black={24,30,39,255},steel={75,87,102,255},silver={176,191,198,255};
 static void block(float x,float y,float z,float w,float h,float len,Color c)
 {
@@ -50,6 +59,9 @@ static void shell(float y,float z,float end,float w,float h,Color c)
 static void glove(Vector3 pos,bool left,bool ct,Color trim)
 {
     Color cloth=ct?(Color){45,61,75,255}:(Color){114,76,53,255};
+    if(gloves==1)cloth=(Color){155,131,84,255};
+    if(gloves==2)cloth=(Color){45,46,53,255};
+    if(gloves==3)cloth=(Color){63,88,69,255};
     Color leather=ct?(Color){33,39,47,255}:(Color){55,41,38,255};
     float s=left?-1:1;
     Vector3 wrist=V(pos.x+3*s,pos.y-3,pos.z+3);
@@ -57,21 +69,47 @@ static void glove(Vector3 pos,bool left,bool ct,Color trim)
     Vector3 elbow=Vector3Transform(V(left?-16:34,-39,-9),
                                    MatrixInvert(rlGetMatrixTransform()));
     Vector3 cuff=Vector3Lerp(wrist,elbow,.14f);
-    rod(elbow,cuff,7,5.1f,cloth);
+    Vector3 seam=Vector3Lerp(cuff,elbow,.51f);
+    rod(elbow,seam,7,5.84f,cloth);
+    rod(seam,cuff,5.84f,4.7f,ct?cloth:(Color){174,119,84,255});
+    rod(seam,Vector3Lerp(seam,cuff,.14f),6,5.98f,leather);
+    if(left && ct){
+        Vector3 watch=Vector3Lerp(cuff,wrist,.3f);
+        Vector3 dial=V(watch.x-3.1f,watch.y+4,watch.z);
+        rod(watch,dial,2.38f,2.53f,steel);
+        rod(dial,V(dial.x-.36f,dial.y+.48f,dial.z),2.16f,2.14f,black);
+        block(dial.x-.5f,dial.y+.69f,dial.z,.6f,.37f,2.4f,trim);
+    }else if(left){
+        for(int i=1;i<=3;i++){
+            float u=(float)i*.115f;
+            rod(Vector3Lerp(cuff,seam,u),Vector3Lerp(cuff,seam,u+.06f),5.25f,5.28f,i==1?trim:leather);
+        }
+        Vector3 a=Vector3Lerp(cuff,seam,.6f);
+        rod(a,Vector3Lerp(cuff,seam,.76f),5.5f,5.61f,(Color){63,65,58,255});
+    }
     rod(cuff,wrist,5.3f,4.2f,leather);
     rod(cuff,Vector3Lerp(cuff,wrist,.18f),5.4f,5.35f,trim);
     oval(wrist,4.3f,4,4.4f,leather);
-    oval(pos,4.1f,4.3f,4.5f,leather);
+    oval(pos,3.8f,3.95f,4.35f,leather);
+    oval(V(pos.x-2.7f,pos.y-.3f,pos.z),1.35f,2.55f,3.45f,cloth);
     for(int i=0;i<4;i++){
         float f=(float)i;
         Vector3 knuckle=left?V(pos.x-2.25f,pos.y+1,pos.z+2.7f-1.82f*f):
                              V(pos.x-1,pos.y+2.6f-1.8f*f,pos.z-2.9f);
         oval(knuckle,left?1.32f:2.9f,left?2.45f:1,left?1:1.55f,cloth);
-        if(left)oval(V(knuckle.x-.74f,knuckle.y+.4f,knuckle.z),.74f,1.52f,.8f,leather);
+        if(left){
+            Vector3 joint=V(knuckle.x+.9f,knuckle.y+2.35f,knuckle.z);
+            rod(knuckle,joint,1.03f,.89f,cloth);
+            rod(joint,V(joint.x+1.85f,joint.y+.18f,joint.z),.9f,.71f,leather);
+            oval(V(knuckle.x-.94f,knuckle.y+.42f,knuckle.z),.74f,1.25f,.76f,leather);
+        }else{
+            Vector3 end=V(knuckle.x-1.6f,knuckle.y,knuckle.z);
+            rod(end,V(end.x+.72f,end.y,end.z-1.72f),.92f,.77f,leather);
+        }
     }
     oval(V(pos.x-2.25f,pos.y+2.6f,pos.z+1.5f),1.6f,1.7f,3.8f,cloth);
 }
-static void blade(float spin,Color skin,Color trim)
+static void blade(const char *id,float spin,Color skin,Color trim)
 {
     rlPushMatrix();
     rlRotatef(spin,1,0,0);
@@ -79,6 +117,32 @@ static void blade(float spin,Color skin,Color trim)
     rlRotatef(35,0,1,0);
     tube(0,6,-6,1.75f,black);
     for(int i=0;i<6;i++)tube(0,5-2*(float)i,4-2*(float)i,1.84f,trim);
+    if(strcmp(id,"knife")!=0){
+        bool butterfly=!strcmp(id,"butterfly"),wide=!strcmp(id,"hunter");
+        if(butterfly){
+            for(int j=-1;j<=1;j+=2){
+                rlPushMatrix();
+                rlTranslatef(0,(float)j,-6);
+                rlRotatef((float)j*(12+145*fabsf(sinf(spin*DEG2RAD*.5f))),1,0,0);
+                block(0,0,6,2,1.48f,13,skin);
+                for(int n=0;n<5;n++)block(0,0,2+2*(float)n,2.1f,.68f,.78f,black);
+                rlPopMatrix();
+            }
+        }else block(0,0,-6,2.7f,7,1,steel);
+        float len=wide?16:butterfly?13:22,h=wide?3:1.88f;
+        Vector3 a=V(0,h,-6),b=V(0,-h,-6),tip=V(0,h*.45f,-6-len);
+        for(int j=-1;j<=1;j+=2){
+            Vector3 ridge=V(.65f*(float)j,-.4f,-6-len*.66f);
+            Vector3 root=V(.65f*(float)j,-.4f,-6);
+            rlDisableBackfaceCulling();
+            DrawTriangle3D(a,root,ridge,skin); DrawTriangle3D(a,ridge,tip,skin);
+            DrawTriangle3D(b,ridge,root,silver);DrawTriangle3D(b,tip,ridge,silver);
+            rlDrawRenderBatchActive();
+            rlEnableBackfaceCulling();
+        }
+        rlPopMatrix();
+        return;
+    }
     for(int i=0;i<16;i++){
         float a=(float)i*PI/8,b=a+PI/8;
         rod(V(0,2*sinf(a),8+2*cosf(a)),V(0,2*sinf(b),8+2*cosf(b)),.56f,.56f,steel);
@@ -106,7 +170,27 @@ static void blade(float spin,Color skin,Color trim)
 static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color trim)
 {
     bool pistol=w->def.slot==1,ak=!strcmp(w->def.visual,"ak47"),scope=w->def.sound==2;
-    float muzzle=pistol?-18:scope?-78:ak?-62:-55;
+    const char *id=w->def.id;
+    bool silent=!strcmp(id,"usp") || !strcmp(id,"m4s");
+    bool heavy=!strcmp(id,"deagle");
+    float muzzle=pistol?(heavy?-23:-18):scope?(!strcmp(id,"ssg")?-69:-78):ak?-62:-55;
+    if(silent){
+        tube(.6f,muzzle+2,muzzle-16,1.98f,black);
+        tube(.6f,muzzle-14,muzzle-15,2,steel);
+        muzzle-=16;
+    }
+    if(!strcmp(id,"galil"))shell(1,-23,-39,2.9f,2.6f,steel);
+    if(!strcmp(id,"famas"))shell(-2,17,5,3.06f,4.05f,black);
+    if(!strcmp(id,"awp"))shell(-2,-24,-48,2.8f,2.9f,skin);
+    if(!strcmp(id,"p250"))block(0,-2,-12,4,2,7,steel);
+    if(!strcmp(id,"glock"))block(0,2,-6,4.08f,1,16,black);
+    if(heavy)shell(1.7f,-3,-22,2.1f,2.1f,skin);
+    if(finish.emblem){
+        Color mark=finish.emblem==1?GOLD:finish.emblem==2?SKYBLUE:RED;
+        float z=pistol?-9:-5,y=pistol?1.6f:-1.55f,x=pistol?-2.13f:-2.76f;
+        rod(V(x,y,z),V(x-.16f,y,z),1.09f,1.09f,mark);
+        block(x-.2f,y,z,.16f,.48f,1.36f,black);
+    }
     rlPushMatrix();
     rlRotatef(-13,1,0,0);
     block(0,-6,0,3.8f,12,5,black);
@@ -168,13 +252,25 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
     }
     float mag=pistol?2:-14;
     rlPushMatrix();
-    rlTranslatef(-4*p.drop,-22*p.drop,mag+4*p.drop);
+    float time=strike_weapon_reload_progress(w);
+    float fall=w->empty_reload && time<.5f?fmaxf(0,(time-.22f)*4):0;
+    rlTranslatef(-4*p.drop,-22*p.drop-45*fall*fall,mag+4*p.drop+6*fall);
+    rlRotatef(68*fall,0,0,1);
     rlRotatef((ak?13:0)+p.drop*21,1,0,0);
     float h=scope?7:14;
     block(0,-h*.5f-1,0,3.7f,h,pistol?4:7,black);
     if(!pistol)for(int j=0;j<3;j++)block(0,-h*.5f-1,2-2*(float)j,3.86f,h-2,.66f,steel);
     block(0,-h,0,4,1,pistol?4.6f:7.4f,trim);
     rlPopMatrix();
+    if(showroom)return;
+    if(w->since_shot<.34f){
+        float t=w->since_shot;
+        rlPushMatrix();
+        rlTranslatef(-3-78*t,3+73*t-430*t*t,-7+32*t);
+        rlRotatef(t*1530,1,1,0);
+        tube(0,1.2f,-1.2f,.45f,(Color){214,161,68,255});
+        rlPopMatrix();
+    }
     if(!pistol || ct || p.reach>0){
         float low=pistol?(ct?4:33):0;
         glove(V(-1-4*p.drop-(pistol?2:0),-4-low*(1-p.reach)-6*p.reach-22*p.drop,
@@ -190,11 +286,19 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
 {
     Color skin=ct?(Color){25,104,144,10}:(Color){187,44,31,11};
     Color trim=ct?(Color){64,205,225,255}:(Color){248,142,38,255};
+    Color palette[]={{0},{96,112,75,255},{55,61,72,255},{40,84,165,255},
+        {165,35,53,255},{218,158,55,255},{173,186,202,255}};
+    if(finish.finish){
+        skin=palette[finish.finish];
+        trim=finish.finish==3?SKYBLUE:finish.finish==4?ORANGE:skin;
+    }
+    skin.a=(unsigned char)(255-(finish.finish?finish.finish:ct?10:11)-20*finish.wear);
     Matrix proj=rlGetMatrixProjection(),view=rlGetMatrixModelview();
     rlDrawRenderBatchActive();
     rlSetMatrixProjection(MatrixPerspective(61*DEG2RAD,aspect,1,200));
     rlSetMatrixModelview(MatrixIdentity());
     rlEnableDepthTest();
+    rlDisableColorBlend();
     BeginShaderMode(shader);
     rlPushMatrix();
     rlTranslatef(p.x,p.y,p.z);
@@ -203,12 +307,14 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
     rlRotatef(p.roll,0,0,1);
     if(w->def.melee) {
         skin.a=255;
-        blade(p.spin,skin,trim);
+        blade(w->def.id,p.spin,skin,trim);
     }
     else gun(w,p,ct,skin,trim);
-    glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
+    if(!showroom)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
     rlPopMatrix();
     EndShaderMode();
+    rlDrawRenderBatchActive();
+    rlEnableColorBlend();
     rlDisableDepthTest();
     rlSetMatrixProjection(proj);
     rlSetMatrixModelview(view);

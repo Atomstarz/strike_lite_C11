@@ -19,17 +19,17 @@ static const char vertex[] =
 "in vec4 col;in vec3 p;in vec2 uv;out vec4 frag;" \
 "float hash(vec2 v){vec3 a=fract(v.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}" \
 "void main(){vec3 n=normalize(cross(dFdx(p),dFdy(p)));vec3 c=col.rgb;" \
-"float k=round(col.a*255);"
+"float k=255-round(col.a*255);"
 static const char world[]=HEADER
 "vec2 q=abs(n.y)>.7?p.xz:vec2(abs(n.z)>.7?p.x:p.z,p.y);"
 "float grain=hash(floor(q*64))-.5;"
-"if(k==1||k==0){"
-"vec2 t=q*(k==0?vec2(.4):vec2(1.05,2.25));"
+"if(k==1||k==6){"
+"vec2 t=q*(k==6?vec2(.4):vec2(1.05,2.25));"
 "if(k==1)t.x+=mod(floor(t.y),2)*.5;"
 "vec2 d=abs(fract(t)-.5);"
 "float seam=smoothstep(.47,.5,max(d.x,d.y));"
 "c*=.92+.17*hash(floor(t))-.32*seam;"
-"if(k==0 && abs(p.x)<9 && abs(abs(p.x)-7.7)<.085)c=vec3(.89,.65,.25);"
+"if(k==6 && abs(p.x)<9 && abs(abs(p.x)-7.7)<.085)c=vec3(.89,.65,.25);"
 "}else if(k==3){"
 "float rib=fract(q.x*4);c*=.82+.18*smoothstep(.07,.2,rib)+.1*step(.91,rib);"
 "if(abs(n.y)<.5 && (q.y<.14||fract(q.y*.5)>.96))c*=.6;"
@@ -39,20 +39,26 @@ static const char world[]=HEADER
 "}"
 "float sun=max(0.,dot(n,normalize(vec3(-.5,.85,.4))));"
 "c=(c+grain*.052)*(.71+.53*sun);"
-"if(k!=0)c*=.59+.41*smoothstep(0.,.85,p.y);"
+"if(k!=6)c*=.59+.41*smoothstep(0.,.85,p.y);"
 "frag=vec4(mix(c,vec3(.79,.85,.89),smoothstep(8.,68.,gl_FragCoord.w>0?1/gl_FragCoord.w:0)*.81),1);}";
 static const char hand[]=HEADER
 "vec3 v=normalize(-p),l=normalize(vec3(-.6,.9,.35));"
 "float shine=pow(max(0.,dot(n,normalize(l+v))),24);"
 "float edge=pow(1.-clamp(dot(n,v),0.,1.),3);"
-"if(k==10 || k==11){"
+"float wear=floor(k/20.); k=mod(k,20.);"
+"if(k>0 && hash(floor(uv*vec2(4,21)))<wear*.018)c=vec3(.39,.42,.45);"
+"if(k==1){vec2 tile=floor(uv*1.6);float cam=hash(floor(tile*.23))+.3*hash(tile);"
+"c=mix(vec3(.12,.16,.12),vec3(.59,.53,.35),floor(cam*4)*.23);}"
+"if(k==2)c*=.85+.22*step(.5,fract((uv.x+uv.y)*2));"
+"if(k==5||k==6){float band=.55+.35*sin(n.y*6+v.x*4+v.y*4);c*=.6+band;shine*=1.8;}"
+"if(k==10 || k==11||k==3||k==4){"
 "float x=uv.x+.58*uv.y;float a=fract(x*.065);"
 "float f=sin(uv.y*1.1+sin(x*.5)+1.4*sin(uv.y*.75+x*.29));"
-"vec3 accent=k==10?vec3(.16,.91,.94):vec3(1,.51,.1);"
+"vec3 accent=(k==10||k==3)?vec3(.16,.91,.94):vec3(1,.51,.1);"
 "c=mix(c,accent,.19*smoothstep(.2,.8,f));"
 "if(a<.14|| (a>.21&&a<.24))c=accent;"
 "if(a>.68)c=mix(vec3(.045,.07,.11),c,.18);"
-"if(abs(f)<.08)c+=.09;"
+"if(abs(f)<.08)c+=.09;if(k==3||k==4)c=mix(c,accent,.45*smoothstep(-.2,.8,f));"
 "}"
 "float noise=hash(floor(gl_FragCoord.xy))-.5;"
 "c=c*(.6+.62*max(dot(n,l),0.))+vec3(.72,.85,1)*(.13*edge+.37*shine)+noise*.028;"
@@ -70,7 +76,7 @@ static void shadow(mv_vec3 a,mv_vec3 b)
     Vector3 pts[]={{a.x,0,b.z},{b.x,0,b.z},{b.x+x,0,b.z+z},
                    {b.x+x,0,a.z+z},{a.x+x,0,a.z+z},{a.x,0,a.z}};
     for(int i=1;i<5;i++)
-        DrawTriangle3D(pts[0],pts[i],pts[i+1],(Color){92,103,112,0});
+        DrawTriangle3D(pts[0],pts[i],pts[i+1],(Color){92,103,112,249});
 }
 
 static void sign_panel(float x,float y,float z,bool east)
@@ -111,15 +117,17 @@ static void foundry_landmarks(void)
 }
 void strike_draw_level(const strike_level *level,Shader shader)
 {
+    rlDrawRenderBatchActive();
+    rlDisableColorBlend();
     BeginShaderMode(shader);
     if(level->map_id==STRIKE_MAP_FOUNDRY)foundry_landmarks();
-    DrawPlane((Vector3){0,-.015f,0},(Vector2){64,64},(Color){146,147,143,0});
+    DrawPlane((Vector3){0,-.015f,0},(Vector2){64,64},(Color){146,147,143,249});
     for(size_t i=0;i<level->box_count;i++){
         const strike_level_box *b=&level->boxes[i];
         mv_vec3 s=strike_aabb_size(b->box),p=strike_aabb_center(b->box);
         if(b->box.min.y<=0)shadow(b->box.min,b->box.max);
         Color tint={(unsigned char)b->color.x,(unsigned char)b->color.y,
-                    (unsigned char)b->color.z,(unsigned char)b->material};
+                    (unsigned char)b->color.z,(unsigned char)(255-(b->material==0?6:b->material))};
         DrawCube((Vector3){p.x,p.y,p.z},s.x,s.y,s.z,tint);
         if(b->material==STRIKE_MAT_WOOD || (b->material==STRIKE_MAT_METAL && s.y>2 && s.x>1 && s.z>1)){
             for(int j=-1;j<=1;j+=2){
@@ -131,4 +139,6 @@ void strike_draw_level(const strike_level *level,Shader shader)
         }
     }
     EndShaderMode();
+    rlDrawRenderBatchActive();
+    rlEnableColorBlend();
 }

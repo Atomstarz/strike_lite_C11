@@ -35,7 +35,18 @@ strike_pose strike_pose_sample(const strike_weapon *w,bool ct,float time,
         inspect*((ct?20:36)*cosf(i*6.283f))+reload*(ct?-30:-48)+slash*70;
     p.drop=hold(r,.22f,.43f,.51f,.69f);
     p.reach=hold(r,.02f,.21f,.7f,.96f);
-    p.bolt=kick+hold(r,.72f,.81f,.82f,.9f);
+    p.bolt=kick+(w->empty_reload?hold(r,.72f,.81f,.82f,.9f):0);
+    if(w->def.sound==2)p.bolt+=hold(w->since_shot,.11f,.34f,.4f,.57f);
+    if(w->def.melee && !(w->swings%2)){
+        p.x+=slash*29;
+        p.yaw+=slash*57;
+        p.z-=slash*14;
+        p.roll-=slash*95;
+    }
+    if(w->inspections && w->inspections%5==0){
+        p.roll+=inspect*68*sinf(i*6.283185f);
+        p.y+=inspect*2;
+    }
     p.flash=(!w->def.melee && w->since_shot<.045f)?1-w->since_shot/.045f:0;
     p.spin=(ct?360:-360)*ease(0,1,strike_weapon_trick_spin_progress(w));
     return p;

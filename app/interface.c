@@ -1,0 +1,286 @@
+#include "interface.h"
+#include "rlgl.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static const Color ink={12,20,30,248},field={34,47,63,246},light={232,240,246,255},
+                   accent={244,183,68,255},muted={169,190,204,255};
+typedef struct {sl_ui *ui; Vector2 m; bool click,held;} canvas;
+static void label(canvas *c,int x,int y,int size,Color color,const char *s)
+{
+    DrawTextEx(c->ui->font,s,(Vector2){(float)x,(float)y},(float)size,.45f,color);
+}
+static bool over(canvas *c,int x,int y,int w,int h)
+{
+    return c->m.x>=(float)x && c->m.y>=(float)y && c->m.x<(float)(x+w) && c->m.y<(float)(y+h);
+}
+static bool button(canvas *c,int x,int y,int w,int h,const char *text,bool active)
+{
+    bool hot=over(c,x,y,w,h);
+    DrawRectangle(x,y,w,h,active?accent:hot?(Color){59,84,103,255}:field);
+    if(hot) DrawRectangle(x,y,4,h,accent);
+    int size=21;
+    while(size>12 && MeasureTextEx(c->ui->font,text,(float)size,.45f).x>(float)(w-22))size--;
+    label(c,x+12,y+(h-size)/2,size,active?ink:light,text);
+    if(hot && c->click){c->click=false;return true;}
+    return false;
+}
+static float slider(canvas *c,int x,int y,const char *name,float val,float lo,float hi,float step)
+{
+    label(c,x,y,20,light,name);
+    if(c->held && over(c,x-7,y+24,452,31))
+        val=lo+roundf(fminf(1,fmaxf(0,(c->m.x-(float)x)/438))*(hi-lo)/step)*step;
+    int pos=(int)(438*(val-lo)/(hi-lo));
+    DrawRectangle(x,y+36,438,5,field);
+    DrawRectangle(x,y+36,pos,5,accent);
+    DrawCircle(x+pos,y+38,8,light);
+    label(c,x+371,y,19,accent,TextFormat(step<1?"%.2f":"%.0f",(double)val));
+    return val;
+}
+void sl_reticle(const strike_settings *s,int x,int y,float spread)
+{
+    const Color colors[]={GREEN,SKYBLUE,WHITE,YELLOW,RED,MAGENTA};
+    Color paint=colors[s->cross_color];
+    paint.a=(unsigned char)s->cross_alpha;
+    int t=s->cross_thick,g=s->cross_gap+(s->cross_dynamic?(int)fminf(24,spread*3):0);
+    int l=s->cross_size;
+    for(int o=s->cross_outline?1:0;o>=0;o--){
+        Color col=o?BLACK:paint;
+        if(l){
+            DrawRectangle(x+g-o,y-t/2-o,l+2*o,t+2*o,col);
+            DrawRectangle(x-g-l-o,y-t/2-o,l+2*o,t+2*o,col);
+            DrawRectangle(x-t/2-o,y+g-o,t+2*o,l+2*o,col);
+            if(!s->cross_t)DrawRectangle(x-t/2-o,y-g-l-o,t+2*o,l+2*o,col);
+        }
+        if(s->cross_dot)DrawRectangle(x-t/2-o,y-t/2-o,t+2*o,t+2*o,col);
+    }
+}
+void sl_ui_init(sl_ui *ui,strike_game_loop *game)
+{
+    *ui=(sl_ui){0};
+    int glyph[165],n=0;
+    for(int i=32;i<127;i++)glyph[n++]=i;
+    for(int i=1040;i<=1103;i++)glyph[n++]=i;
+    glyph[n++]=1025;glyph[n++]=1105;
+    ui->font=LoadFontEx("assets/fonts/DejaVuSans-Bold.ttf",48,glyph,n);
+    SetTextureFilter(ui->font.texture,TEXTURE_FILTER_BILINEAR);
+    sl_inventory_load(&ui->bag,&game->runtime.weapons,"inventory.cfg");
+    game->runtime.preferred_knife=ui->bag.knife+1;
+    if(game->settings.map<0 || game->settings.map>=STRIKE_MAP_RANGE)game->settings.map=0;
+}
+static void notice(sl_ui *ui,const char *s)
+{
+    snprintf(ui->message,sizeof ui->message,"%s",s);
+    ui->message_time=1.6f;
+}
+static void launch(canvas *c,strike_game_loop *g,bool range)
+{
+    g->runtime.settings=g->settings;
+    if(range)g->runtime.settings.map=STRIKE_MAP_RANGE;
+    g->buy_open=false;
+    g->jump_latch=false;
+    g->fixed_accumulator=0;
+    if(!strike_game_loop_start_match(g)){g->quit_requested=true;return;}
+    if(range)strike_game_loop_set_buy_open(g,true);
+    c->ui->page=0;
+    c->ui->message_time=0;
+}
+static void options(canvas *c,strike_game_loop *g)
+{
+    sl_ui *u=c->ui;
+    strike_settings *s=&g->settings;
+    DrawRectangle(96,118,1088,535,ink);
+    const char *names[]={"Управление и звук","Прицел","Графика","Матч"};
+    for(int k=0;k<4;k++)if(button(c,132+256*k,151,247,49,names[k],u->tab==k))u->tab=k;
+    if(u->tab==0){
+        s->sensitivity=slider(c,155,242,"Чувствительность",s->sensitivity,.1f,8,.05f);
+        s->zoom_sens=slider(c,155,331,"В прицеле",s->zoom_sens,.2f,2,.05f);
+        s->volume=slider(c,155,420,"Громкость",s->volume,0,1,.01f);
+        if(IsAudioDeviceReady())SetMasterVolume(s->volume);
+        if(button(c,679,241,436,52,"Инверсия мыши",s->invert_y))s->invert_y=!s->invert_y;
+        if(button(c,679,315,436,52,"Прицеливание по нажатию",s->toggle_aim))s->toggle_aim=!s->toggle_aim;
+        if(button(c,679,389,436,52,"Приседание по нажатию",s->toggle_crouch))s->toggle_crouch=!s->toggle_crouch;
+        if(button(c,679,463,436,52,"Подсказки",s->show_hints))s->show_hints=!s->show_hints;
+    }else if(u->tab==1){
+        s->cross_size=(int)slider(c,155,235,"Размер",(float)s->cross_size,0,20,1);
+        s->cross_thick=(int)slider(c,155,308,"Толщина",(float)s->cross_thick,1,6,1);
+        s->cross_gap=(int)slider(c,155,381,"Зазор",(float)s->cross_gap,-4,12,1);
+        s->cross_alpha=(int)slider(c,155,454,"Непрозрачность",(float)s->cross_alpha,50,255,1);
+        DrawRectangle(664,234,468,120,(Color){83,99,108,255});
+        sl_reticle(s,898,294,0);
+        if(button(c,664,371,225,47,"Цвет",false))s->cross_color=(s->cross_color+1)%6;
+        if(button(c,904,371,228,47,"Точка",s->cross_dot))s->cross_dot=!s->cross_dot;
+        if(button(c,664,429,225,47,"Динамический",s->cross_dynamic))s->cross_dynamic=!s->cross_dynamic;
+        if(button(c,904,429,228,47,"Обводка",s->cross_outline))s->cross_outline=!s->cross_outline;
+        if(button(c,664,487,225,47,"Т-образный",s->cross_t))s->cross_t=!s->cross_t;
+    }else if(u->tab==2){
+        s->fov=slider(c,155,235,"Угол обзора",s->fov,60,110,1);
+        int limit=(int)slider(c,155,320,"Лимит FPS (0 без лимита)",(float)s->max_fps,0,1000,1);
+        if(limit!=s->max_fps){s->max_fps=limit==0?0:limit<30?30:limit;SetTargetFPS(s->max_fps);}
+        if(button(c,155,406,438,49,"Показывать FPS",s->show_fps))s->show_fps=!s->show_fps;
+        if(button(c,155,467,438,49,"Сглаживание 4x",s->msaa))s->msaa=!s->msaa;
+        if(button(c,675,232,444,49,"Вертикальная синхронизация",s->vsync))s->vsync=!s->vsync;
+        if(button(c,675,295,444,49,TextFormat("Разрешение   %d x %d",s->res_w,s->res_h),false)){
+            int next=s->res_w==1280?1600:s->res_w==1600?1920:s->res_w==1920?960:1280;
+            s->res_w=next;s->res_h=next*9/16;
+            if(next==960)s->res_h=600;
+        }
+        if(button(c,675,358,444,49,"Для ноутбука   /   1280 x 720",false)){
+            s->res_w=1280;s->res_h=720;s->msaa=false;s->vsync=false;s->max_fps=0;s->quality=0;SetTargetFPS(0);
+        }
+        if(button(c,675,421,444,49,"Упрощённые модели ботов",s->quality==0))s->quality=s->quality?0:2;
+        label(c,675,488,16,muted,"Разрешение, VSync и MSAA после перезапуска");
+    }else{
+        s->ally_bots=(int)slider(c,155,235,"Союзники",(float)s->ally_bots,0,4,1);
+        s->enemy_bots=(int)slider(c,155,320,"Соперники",(float)s->enemy_bots,2,5,1);
+        s->rounds_to_win=(int)slider(c,155,405,"Раундов для победы",(float)s->rounds_to_win,1,15,1);
+        const char *diff[]={"Легко","Средне","Сложно"};
+        for(int i=0;i<3;i++)if(button(c,675,235+70*i,440,54,diff[i],s->difficulty==i))s->difficulty=i;
+        label(c,675,468,18,muted,"Изменения вступят в силу в новом матче");
+    }
+    if(button(c,155,564,275,54,"Сохранить и выйти",true)){
+        if(strike_settings_save(s,"settings.cfg"))u->page=0;
+        else notice(u,"Не удалось сохранить настройки");
+    }
+}
+static void inventory(canvas *c,strike_game_loop *g)
+{
+    sl_ui *u=c->ui;
+    strike_weapon_catalog *weapons=&g->runtime.weapons;
+
+    const char *finishes[]={"Командный","Полевой","Графит","Полярный","Магма","Золото","Хром"};
+    const char *rarity[]={"Стандарт","Стандарт","Стандарт","Редкий","Редкий","Элитный","Элитный"};
+    const char *gloves[]={"Командные","Песок","Графит","Хвоя"};
+    DrawRectangle(47,113,397,570,ink);
+    label(c,75,139,17,muted,"СНАРЯЖЕНИЕ");
+    if(button(c,72,177,49,52,"<",false) || IsKeyPressed(KEY_LEFT))u->selected=(u->selected+(int)weapons->count-1)%(int)weapons->count;
+    if(button(c,363,177,49,52,">",false) || IsKeyPressed(KEY_RIGHT))u->selected=(u->selected+1)%(int)weapons->count;
+    sl_style *style=&u->bag.item[u->selected];
+    const strike_weapon_def *def=&weapons->items[u->selected];
+    label(c,135,191,21,light,def->name);
+    if(button(c,72,247,340,46,TextFormat("Отделка    %s",finishes[style->finish]),false))
+        style->finish=(style->finish+1)%7;
+    label(c,75,306,17,accent,rarity[style->finish]);
+    style->wear=(int)slider(c,493,587,"Износ",(float)style->wear,0,4,1);
+    if(!def->melee && button(c,72,345,340,46,TextFormat("Наклейка    %d / 3",style->emblem),false))
+        style->emblem=(style->emblem+1)%4;
+    if(button(c,72,406,340,46,TextFormat("Перчатки    %s",gloves[u->bag.gloves]),false))
+        u->bag.gloves=(u->bag.gloves+1)%4;
+    if(def->melee && button(c,72,467,340,46,"Выбрать нож",u->bag.knife==u->selected)){
+        u->bag.knife=u->selected;
+        g->runtime.preferred_knife=u->selected+1;
+    }
+    if(def->melee)label(c,75,533,16,muted,"Наклейки доступны на огнестрельном оружии");
+    if(button(c,72,596,340,55,"Сохранить комплект",true)){
+        if(sl_inventory_save(&u->bag,weapons,"inventory.cfg")){
+            notice(u,"Комплект сохранён");
+            if(g->state==STRIKE_GAME_LOOP_PAUSED && u->bag.knife>=0){
+                int old=g->runtime.player.current;
+                strike_player_give_weapon(&g->runtime.player,u->bag.knife);
+                if(old>=0)strike_player_switch_to(&g->runtime.player,old);
+            }
+        }else notice(u,"Ошибка записи");
+    }
+    u->angle=slider(c,493,516,"Поворот",u->angle,-65,65,1);
+}
+static void buy(canvas *c,strike_game_loop *g)
+{
+    sl_ui *u=c->ui;
+    strike_match_runtime *r=&g->runtime;
+    bool range=r->level.map_id==STRIKE_MAP_RANGE || r->duel;
+    DrawRectangle(54,47,1172,625,ink);
+    label(c,90,78,33,light,range?"Оружие для тренировки":"Закупка");
+    label(c,734,83,24,accent,range?"БЕСПЛАТНО":TextFormat("$%d    /    %.1f сек.",r->player_wallet.money,(double)r->match.phase_time));
+    int pick=-100,count=(int)r->weapons.count;
+    if(IsKeyPressed(KEY_DOWN))u->focus=(u->focus+1)%count;
+    if(IsKeyPressed(KEY_UP))u->focus=(u->focus+count-1)%count;
+    if(IsKeyPressed(KEY_ENTER))pick=u->focus;
+    for(int i=0;i<count && i<18;i++){
+        strike_weapon_def *w=&r->weapons.items[i];
+        bool unavailable=!range && (!w->price || (w->team && w->team!=(int)r->match.player_team+1));
+        const char *price=range?"":r->player.owned[i]?"в руках":unavailable?"-":TextFormat("$%d",w->price);
+        int x=90+372*(i/6),y=147+61*(i%6);
+        if(button(c,x,y,355,51,TextFormat("%s    %s",w->name,price),u->focus==i))pick=i;
+    }
+    if(!range){
+        if(button(c,90,536,355,51,"Броня    $650    H",false)||IsKeyPressed(KEY_H))pick=STRIKE_BUY_ARMOR;
+        if(button(c,462,536,355,51,"Набор КТ    $400    K",false)||IsKeyPressed(KEY_K))pick=STRIKE_BUY_DEFUSE_KIT;
+    }
+    for(int k=0;k<9 && k<count;k++)if(IsKeyPressed(KEY_ONE+k))pick=k;
+    if(pick!=-100){
+        bool ok=strike_game_loop_try_buy(g,pick);
+        if(pick>=0)u->focus=pick;
+        if(ok && range)strike_game_loop_set_buy_open(g,false);
+        else notice(u,ok?"Куплено":"Недоступно для команды, уже куплено или мало денег");
+    }
+    if(button(c,834,536,355,51,"Закрыть    Esc",true))strike_game_loop_set_buy_open(g,false);
+}
+void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
+                Vector2 mouse,bool pressed,bool held,float time)
+{
+    if(width<=0 || height<=0)return;
+    float scale=fminf((float)width/1280,(float)height/720);
+    Vector2 offset={((float)width-1280*scale)/2,((float)height-720*scale)/2};
+    canvas c={u,{(mouse.x-offset.x)/scale,(mouse.y-offset.y)/scale},pressed,held};
+    bool paused=g->state==STRIKE_GAME_LOOP_PAUSED;
+    bool ended=g->state==STRIKE_GAME_LOOP_MATCH_OVER;
+    if(!g->buy_open && !paused && !ended && g->state!=STRIKE_GAME_LOOP_MENU)return;
+    if(u->page==2 && !g->buy_open){
+        ClearBackground((Color){23,35,48,255});
+        strike_weapon w;
+        strike_weapon_init(&w,&g->runtime.weapons.items[u->selected],1);
+        strike_pose p={.x=41,.y=3,.z=-82,.pitch=-6,.yaw=68+u->angle,.roll=5*sinf(time)};
+        if(w.def.slot==1){p.x=22;p.z=-42;}
+        if(w.def.melee){p.x=20;p.z=-42;p.y=0;p.yaw=u->angle;}
+        float ratio=(float)width/(float)height;
+        if(ratio<1.6f)p.z*=1.6f/ratio;
+        sl_style_view(u->bag.item[u->selected],u->bag.gloves,true);
+        strike_viewmodel(hand,&w,p,g->settings.side==1,(float)width/(float)height);
+    }else DrawRectangle(0,0,width,height,(Color){5,12,22,(unsigned char)(paused||g->buy_open?155:42)});
+    rlPushMatrix();
+    rlTranslatef(offset.x,offset.y,0);
+    rlScalef(scale,scale,1);
+    if(g->buy_open)buy(&c,g);
+    else{
+        DrawRectangle(47,30,1186,67,ink);
+        DrawRectangle(47,30,6,67,accent);
+        label(&c,74,45,33,light,"STRIKE LITE");
+        if(button(&c,440,40,179,47,paused?"Пауза":"Играть",u->page==0))u->page=0;
+        if(button(&c,630,40,184,47,"Инвентарь",u->page==2))u->page=2;
+        if(button(&c,825,40,183,47,"Настройки",u->page==1))u->page=1;
+        if(button(&c,1107,40,107,47,"Выход",false))g->quit_requested=true;
+        if(u->page==1)options(&c,g);
+        else if(u->page==2)inventory(&c,g);
+        else if(paused || ended){
+            DrawRectangle(47,160,490,378,ink);
+            label(&c,82,199,34,light,ended?"Матч завершён":"Пауза");
+            if(button(&c,82,283,415,64,ended?"Сыграть снова":"Продолжить",true)){
+                if(ended)launch(&c,g,false);
+                else strike_game_loop_set_paused(g,false);
+            }
+            if(!u->network && button(&c,82,364,415,59,"Главное меню",false)){
+                g->state=STRIKE_GAME_LOOP_MENU;
+                strike_input_set_captured(&g->input,false);
+            }
+        }else{
+            int *map=&g->settings.map;
+            DrawRectangle(47,142,485,536,ink);
+            label(&c,82,176,17,accent,"ОДИНОЧНАЯ ИГРА");
+            label(&c,79,210,41,light,"Матч с ботами");
+            if(button(&c,82,288,54,55,"<",false))*map=(*map+STRIKE_MAP_RANGE-1)%STRIKE_MAP_RANGE;
+            if(button(&c,439,288,54,55,">",false))*map=(*map+1)%STRIKE_MAP_RANGE;
+            label(&c,163,299,28,light,strike_level_map_name(*map));
+            if(button(&c,82,364,198,54,"Атака",!g->settings.side))g->settings.side=0;
+            if(button(&c,295,364,198,54,"КТ",g->settings.side==1))g->settings.side=1;
+            if(button(&c,82,455,411,65,"Начать матч",true))launch(&c,g,false);
+            if(button(&c,82,538,411,60,"Тренировка стрельбы",false))launch(&c,g,true);
+            label(&c,85,622,17,muted,"В тире всё оружие доступно бесплатно");
+        }
+    }
+    if(u->message_time>0){
+        DrawRectangle(453,657,724,46,ink);
+        label(&c,470,669,18,accent,u->message);
+    }
+    rlPopMatrix();
+}

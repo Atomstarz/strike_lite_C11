@@ -32,19 +32,19 @@ int main(int argc,char **argv){
  strike_settings_default(&settings);
  settings.map=STRIKE_MAP_FOUNDRY;
  strike_weapon_catalog list;
- strike_weapon_catalog_default(&list);
+ strike_weapon_catalog_default(&list);sl_expand(&list);
  assert(strike_game_loop_init(&game,&settings,&list,NULL,NULL,42,NULL,NULL));
  assert(strike_game_loop_start_match(&game));
  assert(game.runtime.level.map_id==STRIKE_MAP_FOUNDRY);
- for(int i=0;i<(argc>1?360:10);i++){
+ for(int i=0;i<(argc>1?408:34);i++){
  strike_game_loop_update(&game,1.f/30);
- int id=argc>1?i/72:i%5;
- bool ct=argc>1?(id==1||id==3):i<5;
+ int id=argc>1?i/24:i%17;
+ bool ct=argc>1?(id==1||id==3||id==6||id==9||id==11||id==14||id==16):i<17;
  strike_weapon w;
  strike_weapon_init(&w,&list.items[id],1);
- float t=argc>1?(float)(i%72)/72:0;
+ float t=argc>1?(float)(i%24)/24:0;
  if(argc>1){
-    if(id==4){
+    if(w.def.melee){
         w.trick_spin_timer=fminf(.42f,fmaxf(0,t*2.4f-.35f));
         if(t>.5f) w.since_shot=(t-.5f)*2.4f;
     }else if(id==1){
@@ -63,6 +63,7 @@ int main(int argc,char **argv){
  if(!ct){eye=(Vector3){13,1.7f,14};target=(Vector3){21,2,0};}
  rlSetMatrixModelview(MatrixLookAt(eye,target,(Vector3){0,1,0}));
  strike_draw_level(&game.runtime.level,scene);
+ sl_style_view((sl_style){id<5?0:1+id%6,id%3,id%4},id%4,false);
  strike_viewmodel(weapon,&w,strike_pose_sample(&w,ct,t,0,0,0),ct,(float)W/H);
  rlDrawRenderBatchActive();
  static unsigned char pixels[H][W*3];

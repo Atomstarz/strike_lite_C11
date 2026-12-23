@@ -218,7 +218,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
         thickness = hit->t_out - hit->t_in;
         retained = penetration > 0.0f ? powf(penetration,
             thickness / (0.5f * maxf_local(0.1f, definition.pen_power))) : 0.0f;
-        if (retained * damage_multiplier < 0.12f) {
+        if (runtime->duel || retained * damage_multiplier < 0.12f) {
             end_t = hit->t_in;
             end_material = box->material;
             stopped_by_world = true;

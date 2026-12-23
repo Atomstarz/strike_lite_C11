@@ -77,6 +77,7 @@ static void toggle_buy(strike_game_loop *game, bool open)
 {
     if (game == NULL || game->buy_open == open) return;
     game->buy_open = open;
+    game->wait_release=true;
     strike_input_set_captured(&game->input, !open && game->state == STRIKE_GAME_LOOP_PLAYING);
     strike_input_reset_latches(&game->input);
     emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
@@ -152,6 +153,7 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
         }
     } else if (game->state == STRIKE_GAME_LOOP_PAUSED) {
         game->state = STRIKE_GAME_LOOP_PLAYING;
+        game->wait_release=true;
         strike_input_set_captured(&game->input, !game->buy_open);
         emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
     }
@@ -160,7 +162,7 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
 bool strike_game_loop_try_buy(strike_game_loop *game, int item)
 {
     if (game == NULL || !game->initialized || !game->buy_open) return false;
-    if(game->runtime.level.map_id==STRIKE_MAP_RANGE && item>=0 && (size_t)item<game->runtime.weapons.count){
+    if((game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_RANGE) && item>=0 && (size_t)item<game->runtime.weapons.count){
         strike_player_give_weapon(&game->runtime.player,item);
         return true;
     }
@@ -209,7 +211,6 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     strike_weapon *weapon;
     strike_input_frame input_copy;
     mv_world world;
-    int previous_weapon;
     bool want_fire;
     float hp_before_runtime;
     int fixed_steps = 0;
@@ -246,7 +247,6 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         return;
     }
 
-    previous_weapon = player->current;
     if (input_copy.weapon_slot >= 1 && input_copy.weapon_slot <= 3) {
         strike_player_select_slot(player, input_copy.weapon_slot - 1);
         strike_input_reset_latches(&game->input);
@@ -255,7 +255,6 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         strike_player_next_owned(player);
         strike_input_reset_latches(&game->input);
     }
-    (void)previous_weapon;
 
     weapon = strike_player_weapon(player);
     if (weapon != NULL) {
@@ -312,7 +311,8 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
             }
             if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
             want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
-            if (want_fire && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
+            if (game->wait_release && !input_copy.fire_held)game->wait_release=false;
+            if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
                 if (strike_weapon_fire(weapon)) {
                     strike_combat_result combat_result;
                     strike_sound_id shot_sound = STRIKE_SOUND_PISTOL_SHOT;

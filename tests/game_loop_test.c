@@ -80,6 +80,16 @@ int main(void)
     fake.pressed[256]=true;
     strike_game_loop_update(&game,1.f/60);
     assert(!game.buy_open && fake.captured && game.state==STRIKE_GAME_LOOP_PLAYING);
+    fake.mouse_down[0]=true;
+    fake.pressed[256]=false;
+    for(int k=0;k<40;k++)strike_game_loop_update(&game,1.f/60);
+    assert(game.combat.shots_fired==0);
+    fake.mouse_down[0]=false;
+    strike_game_loop_update(&game,1.f/60);
+    fake.mouse_down[0]=true;
+    strike_game_loop_update(&game,1.f/60);
+    assert(game.combat.shots_fired==1);
+    fake.mouse_down[0]=false;
     fake.pressed[256]=false;
     assert(strike_enemy_take_damage(&game.runtime.enemies[0],200,game.runtime.player.pos));
     for(int i=0;i<120;i++) strike_game_loop_update(&game,1.f/60);

@@ -3,6 +3,8 @@
 #include "raylib.h"
 #include "Game/level.h"
 #include "Game/pose.h"
+#include "Game/armory.h"
+void sl_style_view(sl_style style,int gloves,bool preview);
 Shader strike_surface_shader(bool weapon);
 void strike_draw_level(const strike_level *level,Shader shader);
 void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose pose,bool ct,float aspect);
