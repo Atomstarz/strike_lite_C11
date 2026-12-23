@@ -23,7 +23,7 @@ This is a progressively migrated C11 version of Strike Lite. It now includes a h
 - [x] Raylib 5.x desktop prototype: first-person camera, material shaders and simplified actors, HUD, pause and buy overlays
 - [x] Raylib audio adapter with generated weapon/UI/hit sounds
 - [x] Linux/POSIX UDP transport compatible with original `SLMP` protocol v2: host/join, state snapshots, ping, event ACK/retry and timeout
-- [x] 18 standalone CTest executables, including loopback network, audio synthesis and game-loop callback tests
+- [x] 21 standalone CTest executables, including loopback network, audio synthesis and game-loop callback tests
 - [x] C11 weapon poses, 17 weapon variants, per-item finishes and path checks
 - [ ] Full visual parity: original models, textures/material pipeline, viewmodels and animation system
 - [ ] Full menus/options and original UI/UX parity
