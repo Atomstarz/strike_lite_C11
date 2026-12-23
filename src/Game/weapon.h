@@ -58,7 +58,7 @@ typedef struct strike_weapon {
     strike_weapon_def def;
     int mag;
     int reserve;
-    float cooldown;
+    float cooldown, cadence_credit;
     float reload_timer;
     float since_shot;
     float since_equip;

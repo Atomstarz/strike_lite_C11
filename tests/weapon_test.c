@@ -32,6 +32,20 @@ static void test_default_catalog(void)
     assert(ak->mag_size == 30 && ak->reserve == 90);
     assert(fabsf(ak->damage - 36.0f) < 1.0e-5f);
     assert(fabsf(ak->max_speed - 215.0f) < 1.0e-5f);
+    const int fps[]={30,60,144,240};
+    for(int id=0;id<2;id++)for(int k=0;k<4;k++){
+        strike_weapon w;
+        strike_weapon_init(&w,&catalog.items[id],5);
+        float dt=1.f/(float)fps[k];
+        int last=0;
+        for(int frame=0;frame<fps[k]*3 && w.mag>w.def.mag_size-20;frame++){
+            strike_weapon_update(&w,dt);
+            if(strike_weapon_fire(&w)) last=frame;
+        }
+        assert(w.mag==w.def.mag_size-20);
+        assert(fabsf((float)last*dt-19*w.def.interval)<dt+.00001f);
+        printf("%s %d FPS: %.4f s\n",w.def.id,fps[k],(float)last*dt);
+    }
     assert(ak->pattern_count == 30);
     assert(fabsf(ak->pattern[0].x - 1.25f) < 1.0e-5f);
     assert(mosin->max_speed == 200.0f && mosin->max_speed_scoped == 100.0f);

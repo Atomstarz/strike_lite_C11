@@ -427,15 +427,17 @@ void strike_weapon_init(strike_weapon *weapon, const strike_weapon_def *definiti
     strike_weapon_seed(weapon, rng_seed);
 }
 
-static float max_zero(float value)
-{
-    return value > 0.0f ? value : 0.0f;
-}
 
 void strike_weapon_update(strike_weapon *weapon, float dt)
 {
     if (weapon == NULL) return;
-    weapon->cooldown = max_zero(weapon->cooldown - dt);
+    /* Retain only the fractional frame at an automatic shot deadline.
+       Idle time, reloads and equip transitions never accumulate credit. */
+    float remaining = weapon->cooldown - dt;
+    weapon->cadence_credit = weapon->def.automatic && weapon->cooldown>0 &&
+        !weapon->reloading && weapon->spray_index>0 && remaining<=0.000001f ?
+        fminf(weapon->def.interval*.9f, -remaining) : 0;
+    weapon->cooldown = remaining>0.000001f ? remaining : 0;
     weapon->since_shot += dt;
     weapon->since_equip += dt;
     if (weapon->since_shot > 0.35f + weapon->def.interval) weapon->spray_index = 0;
@@ -465,7 +467,8 @@ bool strike_weapon_fire(strike_weapon *weapon)
     size_t index;
     if (weapon == NULL || weapon->cooldown > 0.0f || weapon->reloading || weapon->mag <= 0) return false;
     if (!weapon->def.melee) --weapon->mag;
-    weapon->cooldown = weapon->def.interval;
+    weapon->cooldown = weapon->def.interval - weapon->cadence_credit;
+    weapon->cadence_credit = 0;
     weapon->since_shot = 0.0f;
     weapon->inspect_timer = -1.0f;
     weapon->trick_spin_timer = -1.0f;
@@ -486,6 +489,7 @@ bool strike_weapon_start_reload(strike_weapon *weapon)
 {
     if (weapon == NULL || weapon->def.melee || weapon->reloading ||
         weapon->mag == weapon->def.mag_size || weapon->reserve <= 0) return false;
+    weapon->cadence_credit=0;
     weapon->reloading = true;
     weapon->reload_timer = weapon->def.reload_time;
     weapon->inspect_timer = -1.0f;
@@ -535,6 +539,7 @@ void strike_weapon_refill(strike_weapon *weapon)
     weapon->mag = weapon->def.mag_size;
     weapon->reserve = weapon->def.reserve;
     weapon->reloading = false;
+    weapon->cadence_credit=0;
     weapon->cooldown = 0.0f;
     weapon->spray_index = 0;
     weapon->since_shot = 10.0f;

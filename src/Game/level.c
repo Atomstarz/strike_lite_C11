@@ -185,6 +185,13 @@ bool strike_level_move(strike_level *level, mv_vec3 *position, mv_vec3 *velocity
     float delta;
     if (level == NULL || position == NULL || velocity == NULL || !isfinite(dt) || dt < 0.0f ||
         !isfinite(radius) || !isfinite(height) || radius < 0.0f || height < 0.0f) return false;
+    /* Subdivide fast moves so a thin face cannot lie between both hulls. */
+    float travel=fmaxf(fabsf(velocity->x),fmaxf(fabsf(velocity->z),fabsf(velocity->y)))*dt;
+    float limit=fmaxf(.01f,fminf(radius,height*.5f));
+    if(!isfinite(travel)||travel>limit*4096) return false;
+    int steps=(int)fmaxf(1,ceilf(travel/limit));
+    dt/=(float)steps;
+    for(int step=0;step<steps;step++){
     delta = velocity->x * dt;
     position->x += delta;
     resolve_axis(level, position, velocity, radius, height, 0, delta, &grounded);
@@ -198,6 +205,7 @@ bool strike_level_move(strike_level *level, mv_vec3 *position, mv_vec3 *velocity
         position->y = 0.0f;
         if (velocity->y < 0.0f) velocity->y = 0.0f;
         grounded = true;
+    }
     }
     return grounded;
 }

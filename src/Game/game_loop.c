@@ -29,13 +29,19 @@ static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_ve
     result.pos = position;
     result.vel = velocity;
     if (game == NULL || !game->runtime.initialized) return result;
+    /* Movement uses 40 units per metre. Level, bot and ray geometry use metres. */
+    const float scale = 1.0f / STRIKE_PLAYER_UNITS_PER_METER;
+    result.pos = mv_vec3_scale(position, scale);
+    result.vel = mv_vec3_scale(velocity, scale);
     result.on_ground = strike_level_move(&game->runtime.level, &result.pos, &result.vel,
-                                         hull.half_width, hull.height, dt);
+                                         hull.half_width*scale, hull.height*scale, dt);
+    result.pos = mv_vec3_scale(result.pos, STRIKE_PLAYER_UNITS_PER_METER);
+    result.vel = mv_vec3_scale(result.vel, STRIKE_PLAYER_UNITS_PER_METER);
     result.ground_normal = result.on_ground ? mv_vec3_make(0.0f, 1.0f, 0.0f) :
                                                mv_vec3_make(0.0f, 0.0f, 0.0f);
-    result.hit_wall = fabsf(result.pos.x - (old_position.x + result.vel.x * dt)) > 1.0e-3f ||
-                      fabsf(result.pos.z - (old_position.z + result.vel.z * dt)) > 1.0e-3f;
-    result.hit_ceiling = result.pos.y < old_position.y && velocity.y > 0.0f;
+    result.hit_wall = fabsf(result.pos.x - (old_position.x + velocity.x * dt)) > 1.0e-3f ||
+                      fabsf(result.pos.z - (old_position.z + velocity.z * dt)) > 1.0e-3f;
+    result.hit_ceiling = velocity.y > 0.0f && result.vel.y == 0.0f;
     return result;
 }
 
@@ -44,7 +50,8 @@ static bool loop_is_free(void *context, mv_vec3 position, mv_hull hull)
     strike_game_loop *game = (strike_game_loop *)context;
     strike_aabb body;
     if (game == NULL || !game->runtime.initialized) return false;
-    body = strike_make_body(position, hull.half_width, hull.height);
+    const float scale = 1.0f / STRIKE_PLAYER_UNITS_PER_METER;
+    body = strike_make_body(mv_vec3_scale(position,scale), hull.half_width*scale, hull.height*scale);
     return !strike_level_overlaps_any(&game->runtime.level, body);
 }
 
@@ -214,6 +221,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     input_copy = *frame;
 
     if (input_copy.escape_pressed) {
+        if (game->buy_open) { toggle_buy(game,false); return; }
         if (game->state == STRIKE_GAME_LOOP_PLAYING) strike_game_loop_set_paused(game, true);
         else if (game->state == STRIKE_GAME_LOOP_PAUSED) strike_game_loop_set_paused(game, false);
         return;

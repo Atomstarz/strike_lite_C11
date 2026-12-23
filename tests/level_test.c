@@ -107,6 +107,12 @@ static void test_ground_random_and_callbacks(void)
 int main(void)
 {
     test_map_builds();
+    strike_level fast={0};
+    mv_vec3 pos={0,0,0},vel={140,0,0};
+    CHECK(strike_level_add_box(&fast,2,0,.03f,5,4,STRIKE_MAT_METAL,pos));
+    strike_level_move(&fast,&pos,&vel,.4f,1.8f,.05f);
+    CHECK(pos.x>1.5f && pos.x<1.6f && vel.x==0);
+    strike_level_destroy(&fast);
     test_geometry_and_collision();
     test_step_up_and_ray_queries();
     test_ground_random_and_callbacks();

@@ -64,6 +64,13 @@ int main(void)
     assert(game.state == STRIKE_GAME_LOOP_PLAYING && fake.captured);
     assert(sounds.clicks == 2u);
 
+    fake.pressed[256]=false;
+    game.runtime.match.phase=STRIKE_MATCH_LIVE;
+    game.runtime.match.round_time=100;
+    strike_player_reset(&game.runtime.player,mv_vec3_make(0,0,26));
+    assert(strike_level_add_box(&game.runtime.level,0,24,5,.1f,3,STRIKE_MAT_METAL,mv_vec3_make(1,1,1)));
+    for(int i=0;i<60;i++) strike_game_loop_update(&game,1.f/60);
+    assert(game.runtime.player.pos.z>24.4f && game.runtime.player.pos.z<24.6f);
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
     puts("game_loop_test: all checks passed");
