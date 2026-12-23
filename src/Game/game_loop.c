@@ -1,0 +1,339 @@
+#include "Game/game_loop.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "Math/geometry.h"
+
+#define GAME_LOOP_MAX_FRAME_DT 0.05f
+#define GAME_LOOP_MAX_FIXED_STEPS 8
+
+static float min_float(float a, float b) { return a < b ? a : b; }
+static float max_float(float a, float b) { return a > b ? a : b; }
+
+static void emit_audio(strike_game_loop *game, strike_sound_id sound,
+                       float volume, float pitch, float pan)
+{
+    if (game != NULL && game->audio_callback != NULL)
+        game->audio_callback(game->audio_context, sound, volume, pitch, pan);
+}
+
+static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_vec3 velocity,
+                                          float dt, mv_hull hull, uint32_t flags)
+{
+    strike_game_loop *game = (strike_game_loop *)context;
+    mv_move_result result;
+    mv_vec3 old_position = position;
+    (void)flags;
+    memset(&result, 0, sizeof(result));
+    result.pos = position;
+    result.vel = velocity;
+    if (game == NULL || !game->runtime.initialized) return result;
+    result.on_ground = strike_level_move(&game->runtime.level, &result.pos, &result.vel,
+                                         hull.half_width, hull.height, dt);
+    result.ground_normal = result.on_ground ? mv_vec3_make(0.0f, 1.0f, 0.0f) :
+                                               mv_vec3_make(0.0f, 0.0f, 0.0f);
+    result.hit_wall = fabsf(result.pos.x - (old_position.x + result.vel.x * dt)) > 1.0e-3f ||
+                      fabsf(result.pos.z - (old_position.z + result.vel.z * dt)) > 1.0e-3f;
+    result.hit_ceiling = result.pos.y < old_position.y && velocity.y > 0.0f;
+    return result;
+}
+
+static bool loop_is_free(void *context, mv_vec3 position, mv_hull hull)
+{
+    strike_game_loop *game = (strike_game_loop *)context;
+    strike_aabb body;
+    if (game == NULL || !game->runtime.initialized) return false;
+    body = strike_make_body(position, hull.half_width, hull.height);
+    return !strike_level_overlaps_any(&game->runtime.level, body);
+}
+
+static mv_input_state make_movement_input(const strike_input_frame *frame, bool jump_pressed)
+{
+    mv_input_state input;
+    memset(&input, 0, sizeof(input));
+    if (frame == NULL) return input;
+    input.forward = frame->move_y > 0.5f;
+    input.back = frame->move_y < -0.5f;
+    input.right = frame->move_x > 0.5f;
+    input.left = frame->move_x < -0.5f;
+    input.jump_held = frame->jump;
+    input.jump_pressed = jump_pressed;
+    input.crouch_held = frame->crouch;
+    input.walk_held = frame->quiet;
+    input.attack1_held = frame->fire_held;
+    input.attack2_held = frame->aim_held;
+    return input;
+}
+
+static void toggle_buy(strike_game_loop *game, bool open)
+{
+    if (game == NULL || game->buy_open == open) return;
+    game->buy_open = open;
+    strike_input_set_captured(&game->input, !open && game->state == STRIKE_GAME_LOOP_PLAYING);
+    strike_input_reset_latches(&game->input);
+    emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+}
+
+bool strike_game_loop_init(strike_game_loop *game,
+                           const strike_settings *settings,
+                           const strike_weapon_catalog *weapons,
+                           const mv_config *movement_config,
+                           const strike_input_backend *input_backend,
+                           uint64_t random_seed,
+                           strike_runtime_event_fn event_callback,
+                           void *event_context)
+{
+    strike_settings defaults;
+    if (game == NULL) return false;
+    memset(game, 0, sizeof(*game));
+    if (settings != NULL) game->settings = *settings;
+    else {
+        strike_settings_default(&defaults);
+        game->settings = defaults;
+    }
+    strike_settings_clamp(&game->settings);
+    if (input_backend != NULL) game->input_backend = *input_backend;
+    strike_input_init(&game->input, &game->input_backend, &game->settings);
+    if (!strike_match_runtime_init(&game->runtime, &game->settings, weapons,
+                                   movement_config, random_seed,
+                                   event_callback, event_context)) {
+        memset(game, 0, sizeof(*game));
+        return false;
+    }
+    game->random_seed = random_seed;
+    strike_combat_init(&game->combat, random_seed ^ UINT64_C(0xA0761D6478BD642F));
+    game->state = STRIKE_GAME_LOOP_MENU;
+    game->current_fov = game->settings.fov;
+    game->initialized = true;
+    return true;
+}
+
+void strike_game_loop_destroy(strike_game_loop *game)
+{
+    if (game == NULL) return;
+    if (game->initialized) strike_match_runtime_destroy(&game->runtime);
+    strike_input_set_captured(&game->input, false);
+    memset(game, 0, sizeof(*game));
+}
+
+bool strike_game_loop_start_match(strike_game_loop *game)
+{
+    if (game == NULL || !game->initialized || !strike_match_runtime_start(&game->runtime))
+        return false;
+    game->state = STRIKE_GAME_LOOP_PLAYING;
+    game->buy_open = false;
+    game->fixed_accumulator = 0.0f;
+    game->jump_latch = false;
+    strike_combat_init(&game->combat, game->random_seed ^ UINT64_C(0xA0761D6478BD642F));
+    strike_input_reset_latches(&game->input);
+    game->zoom_t = 0.0f;
+    game->current_fov = game->settings.fov;
+    strike_input_set_captured(&game->input, true);
+    return true;
+}
+
+void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
+{
+    if (game == NULL || !game->initialized) return;
+    if (paused) {
+        if (game->state == STRIKE_GAME_LOOP_PLAYING) {
+            game->state = STRIKE_GAME_LOOP_PAUSED;
+            game->buy_open = false;
+            strike_input_set_captured(&game->input, false);
+            emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+        }
+    } else if (game->state == STRIKE_GAME_LOOP_PAUSED) {
+        game->state = STRIKE_GAME_LOOP_PLAYING;
+        strike_input_set_captured(&game->input, !game->buy_open);
+        emit_audio(game, STRIKE_SOUND_CLICK, 0.45f, 1.0f, 0.5f);
+    }
+}
+
+bool strike_game_loop_try_buy(strike_game_loop *game, int item)
+{
+    if (game == NULL || !game->initialized || !game->buy_open) return false;
+    {
+        const bool purchased = strike_match_runtime_try_buy(&game->runtime, item) == STRIKE_BUY_OK;
+        if (purchased) emit_audio(game, STRIKE_SOUND_CLICK, 0.55f, 1.0f, 0.5f);
+        else emit_audio(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
+        return purchased;
+    }
+}
+
+void strike_game_loop_set_buy_open(strike_game_loop *game, bool open)
+{
+    if (game == NULL || game->state != STRIKE_GAME_LOOP_PLAYING ||
+        game->runtime.match.phase != STRIKE_MATCH_FREEZE ||
+        !strike_player_alive(&game->runtime.player)) open = false;
+    toggle_buy(game, open);
+}
+
+void strike_game_loop_set_audio_callback(strike_game_loop *game,
+                                         strike_game_audio_callback callback, void *context)
+{
+    if (game == NULL) return;
+    game->audio_callback = callback;
+    game->audio_context = context;
+}
+
+void strike_game_loop_set_input_backend(strike_game_loop *game,
+                                        const strike_input_backend *backend)
+{
+    if (game == NULL) return;
+    if (backend != NULL) game->input_backend = *backend;
+    else memset(&game->input_backend, 0, sizeof(game->input_backend));
+    strike_input_set_backend(&game->input, &game->input_backend);
+}
+
+const strike_input_frame *strike_game_loop_input(const strike_game_loop *game)
+{
+    return game != NULL ? strike_input_get_frame(&game->input) : NULL;
+}
+
+void strike_game_loop_update(strike_game_loop *game, float dt)
+{
+    const strike_input_frame *frame;
+    strike_player *player;
+    strike_weapon *weapon;
+    strike_input_frame input_copy;
+    mv_world world;
+    int previous_weapon;
+    bool want_fire;
+    float hp_before_runtime;
+    int fixed_steps = 0;
+    float sensitivity;
+
+    if (game == NULL || !game->initialized || !isfinite(dt) || dt <= 0.0f) return;
+    dt = min_float(dt, GAME_LOOP_MAX_FRAME_DT);
+    game->frame_dt = dt;
+    strike_input_set_toggles(&game->input, game->settings.toggle_aim, game->settings.toggle_crouch);
+    strike_input_update(&game->input);
+    frame = strike_input_get_frame(&game->input);
+    if (frame == NULL) return;
+    input_copy = *frame;
+
+    if (input_copy.escape_pressed) {
+        if (game->state == STRIKE_GAME_LOOP_PLAYING) strike_game_loop_set_paused(game, true);
+        else if (game->state == STRIKE_GAME_LOOP_PAUSED) strike_game_loop_set_paused(game, false);
+        return;
+    }
+    if (game->state == STRIKE_GAME_LOOP_PAUSED || game->state == STRIKE_GAME_LOOP_MENU ||
+        game->state == STRIKE_GAME_LOOP_MATCH_OVER) return;
+
+    player = &game->runtime.player;
+    game->shot_noise = false;
+    if (input_copy.buy_pressed && game->runtime.match.phase == STRIKE_MATCH_FREEZE &&
+        strike_player_alive(player)) toggle_buy(game, !game->buy_open);
+
+    if (game->buy_open) {
+        strike_match_runtime_update(&game->runtime, dt, input_copy.use_held, true, false);
+        strike_combat_update(&game->combat, dt);
+        if (game->runtime.match.phase != STRIKE_MATCH_FREEZE) toggle_buy(game, false);
+        if (game->runtime.match.phase == STRIKE_MATCH_OVER) game->state = STRIKE_GAME_LOOP_MATCH_OVER;
+        return;
+    }
+
+    previous_weapon = player->current;
+    if (input_copy.weapon_slot >= 1 && input_copy.weapon_slot <= 3) {
+        strike_player_select_slot(player, input_copy.weapon_slot - 1);
+        strike_input_reset_latches(&game->input);
+    }
+    if (input_copy.next_weapon) {
+        strike_player_next_owned(player);
+        strike_input_reset_latches(&game->input);
+    }
+    (void)previous_weapon;
+
+    weapon = strike_player_weapon(player);
+    if (weapon != NULL) {
+        const bool scoped = weapon->def.zoom_fov > 0.0f && input_copy.aim_held &&
+                            !weapon->reloading && strike_player_alive(player);
+        player->scoped = scoped;
+        if (weapon->def.zoom_fov > 0.0f) {
+            game->zoom_t += ((scoped ? 1.0f : 0.0f) - game->zoom_t) * min_float(1.0f, 14.0f * dt);
+            game->current_fov = game->settings.fov +
+                (weapon->def.zoom_fov - game->settings.fov) * game->zoom_t;
+        } else {
+            game->zoom_t = 0.0f;
+            game->current_fov = game->settings.fov;
+        }
+    } else {
+        player->scoped = false;
+        game->zoom_t = 0.0f;
+        game->current_fov = game->settings.fov;
+    }
+
+    sensitivity = game->settings.sensitivity * 0.022f *
+        ((1.0f - game->zoom_t) + game->zoom_t *
+         (game->current_fov / max_float(game->settings.fov, 1.0f)) * game->settings.zoom_sens);
+    {
+        strike_player_view_input view_input;
+        view_input.look_x = input_copy.look_x;
+        view_input.look_y = input_copy.look_y;
+        view_input.quiet = input_copy.quiet;
+        strike_player_update_view(player, view_input, dt, sensitivity, game->settings.invert_y);
+    }
+
+    game->jump_latch = game->jump_latch || input_copy.jump_pressed;
+    game->fixed_accumulator += dt;
+    world.context = game;
+    world.move_character = loop_move_character;
+    world.is_free = loop_is_free;
+    while (game->fixed_accumulator >= strike_player_tick_dt(player) &&
+           fixed_steps < GAME_LOOP_MAX_FIXED_STEPS) {
+        const mv_input_state move_input = make_movement_input(&input_copy, game->jump_latch);
+        (void)strike_player_tick(player, &move_input, &world, -1.0f);
+        game->jump_latch = false;
+        game->fixed_accumulator -= strike_player_tick_dt(player);
+        ++fixed_steps;
+        ++game->simulation_ticks;
+    }
+
+    if (strike_player_alive(player)) {
+        weapon = strike_player_weapon(player);
+        if (weapon != NULL) {
+            if (input_copy.reload_pressed) {
+                if (weapon->def.melee) strike_weapon_start_trick_spin(weapon);
+                else if (strike_weapon_start_reload(weapon))
+                    emit_audio(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
+            }
+            if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
+            want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
+            if (want_fire && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
+                if (strike_weapon_fire(weapon)) {
+                    strike_combat_result combat_result;
+                    strike_sound_id shot_sound = STRIKE_SOUND_PISTOL_SHOT;
+                    memset(&combat_result, 0, sizeof(combat_result));
+                    if (weapon->def.melee) {
+                        shot_sound = STRIKE_SOUND_KNIFE;
+                        combat_result = strike_combat_melee(&game->combat, &game->runtime);
+                    } else {
+                        if (weapon->def.sound == 1) shot_sound = STRIKE_SOUND_RIFLE_SHOT;
+                        else if (weapon->def.sound == 2) shot_sound = STRIKE_SOUND_SNIPER_SHOT;
+                        combat_result = strike_combat_fire(&game->combat, &game->runtime,
+                                                           strike_player_spread_degrees(player));
+                    }
+                    emit_audio(game, shot_sound, 0.8f, 1.0f, 0.5f);
+                    if (combat_result.hit)
+                        emit_audio(game, combat_result.headshot ? STRIKE_SOUND_HEADSHOT : STRIKE_SOUND_HIT,
+                                   0.55f, combat_result.headshot ? 1.05f : 1.0f, 0.5f);
+                    game->shot_noise = true;
+                } else if (weapon->mag == 0 && !weapon->reloading) {
+                    emit_audio(game, STRIKE_SOUND_BEEP, 0.35f, 0.85f, 0.5f);
+                    if (strike_weapon_start_reload(weapon))
+                        emit_audio(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
+                }
+            }
+        }
+    }
+
+    hp_before_runtime = player->hp;
+    strike_match_runtime_update(&game->runtime, dt, input_copy.use_held,
+                                game->buy_open, game->shot_noise);
+    if (game->runtime.player.hp + 0.01f < hp_before_runtime)
+        emit_audio(game, STRIKE_SOUND_HURT, 0.75f, 1.0f, 0.5f);
+    strike_combat_update(&game->combat, dt);
+    if (game->runtime.match.phase == STRIKE_MATCH_OVER)
+        game->state = STRIKE_GAME_LOOP_MATCH_OVER;
+}

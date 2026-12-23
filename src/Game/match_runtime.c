@@ -1,0 +1,478 @@
+#include "Game/match_runtime.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "Math/geometry.h"
+#include "Movement/movement_config.h"
+
+#define RUNTIME_PI STRIKE_PI
+#define RUNTIME_MONEY_CAP 16000
+
+static float clamp_float(float value, float low, float high)
+{
+    return fminf(fmaxf(value, low), high);
+}
+
+static strike_enemy *runtime_enemy_by_id(strike_match_runtime *runtime, int id)
+{
+    size_t i;
+    if (runtime == NULL || id <= 0) return NULL;
+    for (i = 0; i < runtime->enemy_count; ++i)
+        if (runtime->enemies[i].id == id) return &runtime->enemies[i];
+    return NULL;
+}
+
+static const strike_enemy *runtime_enemy_by_id_const(const strike_match_runtime *runtime,
+                                                       int id)
+{
+    size_t i;
+    if (runtime == NULL || id <= 0) return NULL;
+    for (i = 0; i < runtime->enemy_count; ++i)
+        if (runtime->enemies[i].id == id) return &runtime->enemies[i];
+    return NULL;
+}
+
+static void emit_runtime_event(strike_match_runtime *runtime,
+                               strike_runtime_event_type type,
+                               int actor_id, int target_id, int team,
+                               float value, bool hit,
+                               mv_vec3 from, mv_vec3 to,
+                               const char *text)
+{
+    strike_runtime_event event;
+    if (runtime == NULL || runtime->event_callback == NULL) return;
+    memset(&event, 0, sizeof(event));
+    event.type = type;
+    event.actor_id = actor_id;
+    event.target_id = target_id;
+    event.team = team;
+    event.value = value;
+    event.hit = hit;
+    event.from = from;
+    event.to = to;
+    event.text = text;
+    runtime->event_callback(runtime->event_context, &event);
+}
+
+static void runtime_objective_event(void *context,
+                                    const strike_objective_event *objective_event)
+{
+    strike_match_runtime *runtime = (strike_match_runtime *)context;
+    strike_runtime_event event;
+    if (runtime == NULL || objective_event == NULL || runtime->event_callback == NULL)
+        return;
+    memset(&event, 0, sizeof(event));
+    event.type = STRIKE_RUNTIME_OBJECTIVE;
+    event.actor_id = objective_event->actor_id;
+    event.value = objective_event->value;
+    event.from = objective_event->from;
+    event.to = objective_event->to;
+    event.objective = *objective_event;
+    runtime->event_callback(runtime->event_context, &event);
+}
+
+static void runtime_payout(void *context, strike_team team, int amount)
+{
+    strike_match_runtime *runtime = (strike_match_runtime *)context;
+    size_t i;
+    if (runtime == NULL) return;
+    if (runtime->match.player_team == team)
+        strike_economy_add(&runtime->player_wallet, amount);
+    for (i = 0; i < runtime->enemy_count; ++i) {
+        strike_enemy *enemy = &runtime->enemies[i];
+        if (enemy->team == (int)team) {
+            long long value = (long long)enemy->money + (long long)amount;
+            if (value < 0) value = 0;
+            if (value > RUNTIME_MONEY_CAP) value = RUNTIME_MONEY_CAP;
+            enemy->money = (int)value;
+        }
+    }
+}
+
+static void runtime_start_world_round(strike_match_runtime *runtime)
+{
+    int spawn_slot[2] = {0, 0};
+    size_t i;
+    mv_vec3 player_spawn;
+
+    if (runtime->player_died_last_round)
+        strike_player_reset_loadout(&runtime->player);
+    runtime->player_died_last_round = false;
+
+    player_spawn = runtime->match.player_team == STRIKE_TEAM_ATTACK ?
+        runtime->level.attack_spawn[0] : runtime->level.defense_spawn[0];
+    strike_player_reset(&runtime->player, player_spawn);
+    runtime->player.hp = 100.0f;
+    runtime->player.yaw = runtime->match.player_team == STRIKE_TEAM_ATTACK ?
+        0.0f : RUNTIME_PI;
+    runtime->player.frozen = true;
+
+    spawn_slot[STRIKE_TEAM_ATTACK] = 0;
+    spawn_slot[STRIKE_TEAM_DEFEND] = 0;
+    spawn_slot[runtime->match.player_team] = 1;
+    for (i = 0; i < runtime->enemy_count; ++i) {
+        strike_enemy *enemy = &runtime->enemies[i];
+        const bool was_dead = !strike_enemy_alive(enemy);
+        mv_vec3 spawn;
+        if (enemy->team == STRIKE_TEAM_ATTACK) {
+            spawn = runtime->level.attack_spawn[spawn_slot[STRIKE_TEAM_ATTACK]++ % 5];
+        } else {
+            spawn = runtime->level.defense_spawn[spawn_slot[STRIKE_TEAM_DEFEND]++ % 5];
+        }
+        strike_enemy_respawn(enemy, spawn,
+            enemy->team == STRIKE_TEAM_ATTACK ? 0.0f : RUNTIME_PI);
+        if (was_dead) {
+            enemy->armor = 0.0f;
+            enemy->rifle = false;
+            enemy->kit = false;
+        }
+        (void)strike_economy_bot_buy(enemy, runtime->match.mode, &runtime->rng);
+    }
+
+    strike_objectives_start_round(&runtime->objectives);
+    strike_objectives_assign_goals(&runtime->objectives);
+    emit_runtime_event(runtime, STRIKE_RUNTIME_ROUND_STARTED, -1, -1, -1,
+                       (float)runtime->match.round_no, false,
+                       player_spawn, player_spawn, NULL);
+}
+
+static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int victim_id,
+                            mv_vec3 victim_position)
+{
+    int reward = 300;
+    if (killer_id == 0) {
+        const strike_weapon *weapon = strike_player_weapon_const(&runtime->player);
+        if (weapon != NULL) reward = weapon->def.kill_reward;
+        ++runtime->kills;
+    }
+    strike_match_runtime_add_money(runtime, killer_id, reward);
+    strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
+
+    if (victim_id == 0) {
+        runtime->player_died_last_round = true;
+        emit_runtime_event(runtime, STRIKE_RUNTIME_PLAYER_DIED, killer_id, 0,
+                           (int)runtime->match.player_team, 0.0f, false,
+                           victim_position, victim_position, NULL);
+    } else {
+        strike_enemy *victim = runtime_enemy_by_id(runtime, victim_id);
+        if (victim != NULL) {
+            victim->armor = 0.0f;
+            victim->rifle = false;
+            victim->kit = false;
+            emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_DIED, killer_id, victim_id,
+                               victim->team, 0.0f, false,
+                               victim_position, victim_position, NULL);
+        }
+    }
+}
+
+static void runtime_update_bots(strike_match_runtime *runtime, float dt,
+                                bool player_shot_noise)
+{
+    strike_enemy_world world;
+    size_t i;
+    world.context = &runtime->nav;
+    world.raycast = strike_nav_raycast_callback;
+    world.move_character = strike_nav_move_callback;
+    world.find_path = strike_nav_find_path_callback;
+
+    for (i = 0; i < runtime->enemy_count; ++i) {
+        strike_enemy *enemy = &runtime->enemies[i];
+        strike_target_info targets[1 + STRIKE_MATCH_MAX_BOTS];
+        size_t target_count = 0;
+        size_t j;
+        strike_enemy_event result;
+        if (!strike_enemy_alive(enemy)) continue;
+
+        if (enemy->team != (int)runtime->match.player_team &&
+            strike_player_alive(&runtime->player)) {
+            float noise = runtime->player.noise;
+            if (player_shot_noise && noise < 35.0f) noise = 35.0f;
+            targets[target_count].id = 0;
+            targets[target_count].pos = runtime->player.pos;
+            targets[target_count].eye = strike_player_eye_position(&runtime->player);
+            targets[target_count].crouching = runtime->player.crouching;
+            targets[target_count].noise = noise;
+            ++target_count;
+        }
+        for (j = 0; j < runtime->enemy_count; ++j) {
+            const strike_enemy *other = &runtime->enemies[j];
+            if (other->team == enemy->team || !strike_enemy_alive(other)) continue;
+            if (target_count >= sizeof(targets) / sizeof(targets[0])) break;
+            targets[target_count].id = other->id;
+            targets[target_count].pos = other->pos;
+            targets[target_count].eye = strike_enemy_eye_position(other);
+            targets[target_count].crouching = false;
+            targets[target_count].noise = strike_enemy_noise(other);
+            ++target_count;
+        }
+
+        result = strike_enemy_update(enemy, dt, &world, targets, target_count);
+        if (!result.fired) continue;
+        emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
+                           result.target_id, enemy->team, result.damage,
+                           result.hit, result.from, result.to, NULL);
+        if (result.hit) {
+            (void)strike_match_runtime_apply_damage(runtime, result.target_id,
+                result.damage, enemy->id, enemy->pos, 0.5f);
+        }
+    }
+}
+
+bool strike_match_runtime_init(strike_match_runtime *runtime,
+                               const strike_settings *settings,
+                               const strike_weapon_catalog *catalog,
+                               const mv_config *movement_config,
+                               uint64_t random_seed,
+                               strike_runtime_event_fn event_callback,
+                               void *event_context)
+{
+    mv_config default_movement;
+    const mv_config *selected_movement = movement_config;
+    if (runtime == NULL || settings == NULL) return false;
+    memset(runtime, 0, sizeof(*runtime));
+    runtime->settings = *settings;
+    strike_settings_clamp(&runtime->settings);
+    runtime->event_callback = event_callback;
+    runtime->event_context = event_context;
+    strike_rng_seed(&runtime->rng, random_seed);
+
+    if (catalog != NULL) runtime->weapons = *catalog;
+    else strike_weapon_catalog_default(&runtime->weapons);
+
+    if (selected_movement == NULL) {
+        default_movement = mv_config_default();
+        selected_movement = &default_movement;
+    }
+
+    if (!strike_level_init(&runtime->level, runtime->settings.map, random_seed))
+        return false;
+    if (!strike_nav_init(&runtime->nav, &runtime->level)) {
+        strike_level_destroy(&runtime->level);
+        return false;
+    }
+
+    strike_player_init(&runtime->player, selected_movement);
+    strike_player_set_loadout(&runtime->player, &runtime->weapons, random_seed ^
+                              UINT64_C(0xD1B54A32D192ED03));
+    strike_economy_init(&runtime->player_wallet, 0);
+    strike_match_rules_from_settings(&runtime->rules, &runtime->settings, false);
+    strike_match_session_init(&runtime->match);
+    strike_match_session_set_payout(&runtime->match, runtime_payout, runtime);
+
+    runtime->initialized = true;
+    if (!strike_objectives_init(&runtime->objectives, &runtime->match,
+                                &runtime->level, &runtime->player,
+                                &runtime->player_wallet, runtime->enemies, 0,
+                                random_seed ^ UINT64_C(0x94D049BB133111EB),
+                                runtime_objective_event, runtime)) {
+        strike_match_runtime_destroy(runtime);
+        return false;
+    }
+    return true;
+}
+
+void strike_match_runtime_destroy(strike_match_runtime *runtime)
+{
+    if (runtime == NULL) return;
+    if (runtime->initialized) {
+        strike_nav_destroy(&runtime->nav);
+        strike_level_destroy(&runtime->level);
+    }
+    memset(runtime, 0, sizeof(*runtime));
+}
+
+bool strike_match_runtime_load_map(strike_match_runtime *runtime, int map_id)
+{
+    if (runtime == NULL || !runtime->initialized) return false;
+    strike_level_destroy(&runtime->level);
+    if (!strike_level_init(&runtime->level, map_id, strike_rng_next(&runtime->rng)))
+        return false;
+    if (!strike_nav_rebuild(&runtime->nav)) return false;
+    runtime->settings.map = (int)runtime->level.map_id;
+    runtime->objectives.level = &runtime->level;
+    return true;
+}
+
+bool strike_match_runtime_start(strike_match_runtime *runtime)
+{
+    static const float difficulty_skill[3] = {0.7f, 1.0f, 1.35f};
+    size_t i;
+    int id = 1;
+    const int ally_bots = runtime != NULL ? runtime->settings.ally_bots : 0;
+    const int enemy_bots = runtime != NULL ? runtime->settings.enemy_bots : 0;
+    const float skill = runtime != NULL ?
+        difficulty_skill[(runtime->settings.difficulty < 0 || runtime->settings.difficulty > 2) ?
+                         1 : runtime->settings.difficulty] : 1.0f;
+    if (runtime == NULL || !runtime->initialized) return false;
+    if ((size_t)(ally_bots + enemy_bots) > STRIKE_MATCH_MAX_BOTS) return false;
+    if (!strike_match_runtime_load_map(runtime, runtime->settings.map)) return false;
+
+    runtime->enemy_count = 0;
+    for (i = 0; i < (size_t)ally_bots; ++i) {
+        strike_enemy_init(&runtime->enemies[runtime->enemy_count],
+                          mv_vec3_make(0.0f, 0.0f, 0.0f), skill,
+                          runtime->settings.side == 0 ? STRIKE_TEAM_ATTACK : STRIKE_TEAM_DEFEND,
+                          id++, strike_rng_next(&runtime->rng));
+        ++runtime->enemy_count;
+    }
+    for (i = 0; i < (size_t)enemy_bots; ++i) {
+        strike_enemy_init(&runtime->enemies[runtime->enemy_count],
+                          mv_vec3_make(0.0f, 0.0f, 0.0f), skill,
+                          runtime->settings.side == 0 ? STRIKE_TEAM_DEFEND : STRIKE_TEAM_ATTACK,
+                          id++, strike_rng_next(&runtime->rng));
+        ++runtime->enemy_count;
+    }
+
+    runtime->match.payout_context = runtime;
+    if (!strike_match_session_start(&runtime->match,
+            (strike_game_mode)runtime->settings.mode,
+            runtime->settings.side == 0 ? STRIKE_TEAM_ATTACK : STRIKE_TEAM_DEFEND,
+            runtime->settings.rounds_to_win, &runtime->rules)) return false;
+
+    strike_economy_init(&runtime->player_wallet, runtime->rules.start_money);
+    strike_player_reset_loadout(&runtime->player);
+    runtime->kills = 0;
+    runtime->player_died_last_round = true;
+    runtime->started = true;
+    runtime->objectives.enemies = runtime->enemies;
+    runtime->objectives.enemy_count = runtime->enemy_count;
+    runtime_start_world_round(runtime);
+    return true;
+}
+
+void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
+                                 bool use_held, bool buy_open,
+                                 bool player_shot_noise)
+{
+    strike_match_phase phase_before;
+    strike_match_update_event update_event;
+    if (runtime == NULL || !runtime->started || !isfinite(dt) || dt <= 0.0f)
+        return;
+
+    phase_before = runtime->match.phase;
+    update_event = strike_match_session_update(&runtime->match, dt);
+    if (update_event == STRIKE_MATCH_UPDATE_NEXT_ROUND) {
+        runtime_start_world_round(runtime);
+        return;
+    }
+    if (update_event == STRIKE_MATCH_UPDATE_MATCH_OVER) return;
+    if (update_event == STRIKE_MATCH_UPDATE_LIVE_STARTED) {
+        runtime->player.frozen = false;
+        return;
+    }
+
+    if (runtime->match.phase == STRIKE_MATCH_LIVE && phase_before == STRIKE_MATCH_LIVE) {
+        runtime_update_bots(runtime, dt, player_shot_noise);
+        strike_objectives_update(&runtime->objectives, dt, use_held, buy_open);
+        if (runtime->match.phase == STRIKE_MATCH_ROUND_END) {
+            runtime->player.frozen = false;
+            emit_runtime_event(runtime, STRIKE_RUNTIME_ROUND_ENDED, -1, -1,
+                               runtime->match.round_winner,
+                               (float)runtime->match.round_winner, false,
+                               runtime->player.pos, runtime->player.pos,
+                               runtime->match.round_reason);
+        }
+    }
+}
+
+strike_buy_result strike_match_runtime_try_buy(strike_match_runtime *runtime,
+                                                int item)
+{
+    if (runtime == NULL || !runtime->started) return STRIKE_BUY_NOT_FREEZE;
+    return strike_economy_try_buy(&runtime->player_wallet, &runtime->player,
+                                  &runtime->weapons, item,
+                                  runtime->match.phase == STRIKE_MATCH_FREEZE,
+                                  false, runtime->match.player_team,
+                                  runtime->match.mode);
+}
+
+int strike_match_runtime_team_of(const strike_match_runtime *runtime, int actor_id)
+{
+    const strike_enemy *enemy;
+    if (runtime == NULL) return -1;
+    if (actor_id == 0) return (int)runtime->match.player_team;
+    enemy = runtime_enemy_by_id_const(runtime, actor_id);
+    return enemy != NULL ? enemy->team : -1;
+}
+
+int strike_match_runtime_alive_count(const strike_match_runtime *runtime, strike_team team)
+{
+    int count = 0;
+    size_t i;
+    if (runtime == NULL || !runtime->started) return 0;
+    if (runtime->match.player_team == team && strike_player_alive(&runtime->player)) ++count;
+    for (i = 0; i < runtime->enemy_count; ++i)
+        if (runtime->enemies[i].team == (int)team &&
+            strike_enemy_alive(&runtime->enemies[i])) ++count;
+    return count;
+}
+
+void strike_match_runtime_add_money(strike_match_runtime *runtime,
+                                    int actor_id, int amount)
+{
+    strike_enemy *enemy;
+    if (runtime == NULL) return;
+    if (actor_id == 0) {
+        strike_economy_add(&runtime->player_wallet, amount);
+        return;
+    }
+    enemy = runtime_enemy_by_id(runtime, actor_id);
+    if (enemy != NULL) {
+        long long value = (long long)enemy->money + (long long)amount;
+        if (value < 0) value = 0;
+        if (value > RUNTIME_MONEY_CAP) value = RUNTIME_MONEY_CAP;
+        enemy->money = (int)value;
+    }
+}
+
+bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
+                                       int victim_id, float damage,
+                                       int attacker_id, mv_vec3 from,
+                                       float armor_penetration)
+{
+    bool killed = false;
+    if (runtime == NULL || !runtime->started || !isfinite(damage) || damage <= 0.0f)
+        return false;
+    armor_penetration = clamp_float(armor_penetration, 0.0f, 1.0f);
+
+    if (victim_id == 0) {
+        float applied = damage;
+        if (!strike_player_alive(&runtime->player)) return false;
+        if (runtime->player.armor > 0.0f) {
+            runtime->player.armor = fmaxf(0.0f,
+                runtime->player.armor - damage * (1.0f - armor_penetration));
+            applied *= armor_penetration;
+        }
+        strike_player_take_damage(&runtime->player, applied);
+        emit_runtime_event(runtime, STRIKE_RUNTIME_PLAYER_HURT, attacker_id, 0,
+                           (int)runtime->match.player_team, applied, false,
+                           from, runtime->player.pos, NULL);
+        if (!strike_player_alive(&runtime->player)) {
+            killed = true;
+            runtime_on_kill(runtime, attacker_id, 0, runtime->player.pos);
+        }
+        return killed;
+    }
+
+    {
+        strike_enemy *victim = runtime_enemy_by_id(runtime, victim_id);
+        if (victim == NULL || !strike_enemy_alive(victim)) return false;
+        if (victim->armor > 0.0f) {
+            victim->armor = fmaxf(0.0f,
+                victim->armor - damage * (1.0f - armor_penetration));
+            damage *= armor_penetration;
+        }
+        killed = strike_enemy_take_damage(victim, damage, from);
+        if (killed) runtime_on_kill(runtime, attacker_id, victim_id, victim->pos);
+        return killed;
+    }
+}
+
+void strike_match_runtime_drop_bomb(strike_match_runtime *runtime,
+                                    int victim_id, mv_vec3 position)
+{
+    if (runtime == NULL) return;
+    strike_objectives_drop_bomb(&runtime->objectives, victim_id, position);
+}

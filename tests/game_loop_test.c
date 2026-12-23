@@ -1,0 +1,71 @@
+#include "Game/game_loop.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct audio_log { unsigned clicks; } audio_log;
+static void audio_cb(void *context, strike_sound_id sound, float volume, float pitch, float pan)
+{
+    audio_log *log = (audio_log *)context;
+    assert(volume >= 0.0f && volume <= 1.0f);
+    assert(pitch > 0.0f);
+    assert(pan >= 0.0f && pan <= 1.0f);
+    if (sound == STRIKE_SOUND_CLICK) ++log->clicks;
+}
+
+typedef struct fake_input { bool down[512]; bool pressed[512]; bool mouse_down[2]; bool mouse_pressed[2]; float dx, dy; bool captured; } fake_input;
+static bool key_down_cb(void *ctx, int key) { fake_input *f = ctx; return key >= 0 && key < 512 && f->down[key]; }
+static bool key_pressed_cb(void *ctx, int key) { fake_input *f = ctx; return key >= 0 && key < 512 && f->pressed[key]; }
+static bool mouse_down_cb(void *ctx, int button) { fake_input *f = ctx; return button >= 0 && button < 2 && f->mouse_down[button]; }
+static bool mouse_pressed_cb(void *ctx, int button) { fake_input *f = ctx; return button >= 0 && button < 2 && f->mouse_pressed[button]; }
+static void mouse_delta_cb(void *ctx, float *x, float *y) { fake_input *f = ctx; *x = f->dx; *y = f->dy; }
+static void cursor_cb(void *ctx, bool captured) { ((fake_input *)ctx)->captured = captured; }
+
+int main(void)
+{
+    strike_game_loop game;
+    strike_settings settings;
+    strike_input_backend backend;
+    fake_input fake;
+    audio_log sounds;
+    unsigned long before_ticks;
+    memset(&backend, 0, sizeof(backend));
+    memset(&fake, 0, sizeof(fake));
+    memset(&sounds, 0, sizeof(sounds));
+    backend.context = &fake;
+    backend.key_down = key_down_cb;
+    backend.key_pressed = key_pressed_cb;
+    backend.mouse_down = mouse_down_cb;
+    backend.mouse_pressed = mouse_pressed_cb;
+    backend.mouse_delta = mouse_delta_cb;
+    backend.set_cursor_captured = cursor_cb;
+    strike_settings_default(&settings);
+    settings.enemy_bots = 2;
+    settings.ally_bots = 1;
+    assert(strike_game_loop_init(&game, &settings, NULL, NULL, &backend, 0x9876, NULL, NULL));
+    strike_game_loop_set_audio_callback(&game, audio_cb, &sounds);
+    assert(strike_game_loop_start_match(&game));
+    assert(game.state == STRIKE_GAME_LOOP_PLAYING && fake.captured);
+    assert(sounds.clicks == 0u);
+    before_ticks = game.simulation_ticks;
+    fake.down['W'] = true;
+    strike_game_loop_update(&game, 1.0f / 30.0f);
+    assert(game.simulation_ticks > before_ticks);
+    assert(game.runtime.player.pos.z < 0.0f || game.runtime.player.pos.x != 0.0f);
+
+    fake.pressed[256] = true;
+    strike_game_loop_update(&game, 1.0f / 60.0f);
+    assert(game.state == STRIKE_GAME_LOOP_PAUSED && !fake.captured);
+    assert(sounds.clicks == 1u);
+    fake.pressed[256] = false;
+    fake.pressed[256] = true;
+    strike_game_loop_update(&game, 1.0f / 60.0f);
+    assert(game.state == STRIKE_GAME_LOOP_PLAYING && fake.captured);
+    assert(sounds.clicks == 2u);
+
+    strike_game_loop_destroy(&game);
+    assert(!fake.captured);
+    puts("game_loop_test: all checks passed");
+    return 0;
+}

@@ -1,0 +1,255 @@
+#include "Game/level.h"
+
+#include <math.h>
+#include <stddef.h>
+
+#define V(x, y, z) mv_vec3_make((float)(x), (float)(y), (float)(z))
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+typedef struct strike_doors {
+    const float *north; size_t north_count;
+    const float *south; size_t south_count;
+    const float *west;  size_t west_count;
+    const float *east;  size_t east_count;
+} strike_doors;
+
+static void box(strike_level *l, float cx, float cz, float sx, float sz, float h,
+                strike_material m, mv_vec3 c)
+{ (void)strike_level_add_box(l, cx, cz, sx, sz, h, m, c); }
+static void box_y(strike_level *l, float x0, float y0, float z0, float x1, float y1, float z1,
+                  strike_material m, mv_vec3 c)
+{ (void)strike_level_add_box_y(l, x0, y0, z0, x1, y1, z1, m, c); }
+static void platform(strike_level *l, float x0, float z0, float x1, float z1, float h,
+                     strike_material m, mv_vec3 c)
+{ box_y(l, x0, 0.0f, z0, x1, h, z1, m, c); }
+static void pillar(strike_level *l, float cx, float cz, float s, float h,
+                   strike_material m, mv_vec3 c)
+{ box(l, cx, cz, s, s, h, m, c); }
+static void wall_z(strike_level *l, float z, float x0, float x1, float th, float h,
+                   strike_material m, mv_vec3 c)
+{ box_y(l, x0, 0.0f, z-th*0.5f, x1, h, z+th*0.5f, m, c); }
+static void wall_x(strike_level *l, float x, float z0, float z1, float th, float h,
+                   strike_material m, mv_vec3 c)
+{ box_y(l, x-th*0.5f, 0.0f, z0, x+th*0.5f, h, z1, m, c); }
+
+static void gaps_z(strike_level *l, float z, float x0, float x1,
+                   const float *g, size_t n, float th, float h,
+                   strike_material m, mv_vec3 c, float lintel_y)
+{
+    size_t i; float cur = x0;
+    for (i=0; i+1<n; i+=2) {
+        if (g[i] > cur) wall_z(l,z,cur,g[i],th,h,m,c);
+        if (h > lintel_y) box_y(l,g[i],lintel_y,z-th*0.5f,g[i+1],h,z+th*0.5f,m,c);
+        cur=g[i+1];
+    }
+    if (x1 > cur) wall_z(l,z,cur,x1,th,h,m,c);
+}
+static void gaps_x(strike_level *l, float x, float z0, float z1,
+                   const float *g, size_t n, float th, float h,
+                   strike_material m, mv_vec3 c, float lintel_y)
+{
+    size_t i; float cur = z0;
+    for (i=0; i+1<n; i+=2) {
+        if (g[i] > cur) wall_x(l,x,cur,g[i],th,h,m,c);
+        if (h > lintel_y) box_y(l,x-th*0.5f,lintel_y,g[i],x+th*0.5f,h,g[i+1],m,c);
+        cur=g[i+1];
+    }
+    if (z1 > cur) wall_x(l,x,cur,z1,th,h,m,c);
+}
+static void side_z(strike_level *l, float z, float x0, float x1,
+                   const float *g, size_t n, float th, float h,
+                   strike_material m, mv_vec3 c, float lintel_y)
+{ gaps_z(l,z,x0,x1,g,n,th,h,m,c,lintel_y); }
+static void side_x(strike_level *l, float x, float z0, float z1,
+                   const float *g, size_t n, float th, float h,
+                   strike_material m, mv_vec3 c, float lintel_y)
+{ gaps_x(l,x,z0,z1,g,n,th,h,m,c,lintel_y); }
+static void room(strike_level *l, float x0,float z0,float x1,float z1,float th,float h,
+                 strike_material m,mv_vec3 c,float lintel_y,strike_doors d,
+                 bool roof,mv_vec3 roof_color)
+{
+    side_z(l,z0,x0,x1,d.north,d.north_count,th,h,m,c,lintel_y);
+    side_z(l,z1,x0,x1,d.south,d.south_count,th,h,m,c,lintel_y);
+    side_x(l,x0,z0,z1,d.west,d.west_count,th,h,m,c,lintel_y);
+    side_x(l,x1,z0,z1,d.east,d.east_count,th,h,m,c,lintel_y);
+    if (roof) box_y(l,x0-th*0.5f,h,z0-th*0.5f,x1+th*0.5f,h+0.4f,z1+th*0.5f,STRIKE_MAT_CONCRETE,roof_color);
+}
+static void stairs_z(strike_level *l,float x0,float x1,float z,float dir,int steps,
+                     strike_material m,mv_vec3 c)
+{ (void)strike_level_add_stairs(l,x0,x1,z,dir,steps,m,c); }
+static void stairs_x(strike_level *l,float z0,float z1,float x,float dir,int steps,
+                     strike_material m,mv_vec3 c)
+{
+    const float run=0.75f,rise=0.4f; float end=x+dir*(float)steps*run; int i;
+    for (i=0;i<steps;++i) {
+        float xi=x+dir*(float)i*run;
+        box_y(l,fminf(xi,end),0.0f,z0,fmaxf(xi,end),rise*(float)(i+1),z1,m,c);
+    }
+}
+static void outer(strike_level *l,strike_material m,mv_vec3 c,float h)
+{
+    const float half=STRIKE_LEVEL_HALF_SIZE;
+    wall_z(l,-half-0.5f,-half-1.0f,half+1.0f,1.0f,h,m,c);
+    wall_z(l, half+0.5f,-half-1.0f,half+1.0f,1.0f,h,m,c);
+    wall_x(l,-half-0.5f,-half,half,1.0f,h,m,c);
+    wall_x(l, half+0.5f,-half,half,1.0f,h,m,c);
+}
+static void set_core(strike_level *l,float x,float z,mv_vec3 c)
+{
+    box(l,x,z,2.0f,2.0f,2.4f,STRIKE_MAT_METAL,c);
+    if (l->box_count>0) { l->core_index=l->box_count-1; l->has_core=true; }
+}
+static void spawns(strike_level *l,float ax0,float adx,float az,float dx0,float ddx,float dz)
+{
+    int i; for(i=0;i<5;++i) {
+        l->attack_spawn[i]=V(ax0+adx*(float)i,0,az);
+        l->defense_spawn[i]=V(dx0+ddx*(float)i,0,dz);
+    }
+}
+static void zones(strike_level *l,mv_vec3 a,float ra,mv_vec3 b,float rb,mv_vec3 p,float rp)
+{
+    l->site_a.pos=V(a.x,0,a.z); l->site_a.radius=ra;
+    l->site_b.pos=V(b.x,0,b.z); l->site_b.radius=rb;
+    l->push_zone.pos=V(p.x,0,p.z); l->push_zone.radius=rp;
+}
+static void holds(strike_level *l,const mv_vec3 defuse[5],const mv_vec3 push[5],
+                  const mv_vec3 core[5],const mv_vec3 attack[3])
+{
+    size_t i; for(i=0;i<5;++i) { l->hold_defuse[i]=defuse[i]; l->hold_push[i]=push[i]; l->hold_core[i]=core[i]; }
+    for(i=0;i<3;++i) l->attack_core[i]=attack[i];
+}
+static void atmosphere(strike_level *l,mv_vec3 sun,mv_vec3 fog,mv_vec3 sky,float near_d,float far_d)
+{
+    l->atmosphere.sun=sun;
+    l->atmosphere.fog=mv_vec3_scale(fog,1.0f/255.0f);
+    l->atmosphere.sky_top=mv_vec3_scale(sky,1.0f/255.0f);
+    l->atmosphere.fog_near=near_d; l->atmosphere.fog_far=far_d;
+}
+
+static void build_citadel(strike_level *l)
+{
+    const mv_vec3 STN=V(128,124,118),STNd=V(98,94,90),STNl=V(158,152,140),MOSS=V(86,112,78),WOOD=V(150,108,64),WOODd=V(116,82,50),SAND=V(186,166,128),SANDd=V(160,138,104),RED=V(140,52,48);
+    const strike_material C=STRIKE_MAT_CONCRETE,P=STRIKE_MAT_PLASTER,W=STRIKE_MAT_WOOD;
+    static const float g1[]={-30,-24,-5,3,17,25};
+    static const float g2[]={9,12};
+    static const float g3[]={-3,1,10.5f,14.5f};
+    static const float g4[]={-30,-24,-20,-15,-3,3,17,23,26.5f,30.5f};
+    static const float g5[]={-26,-21,-15,-12};
+    static const float g6[]={-27,-22,-19,-15};
+    atmosphere(l,V(-.50f,-.72f,-.38f),V(198,206,216),V(92,132,196),30,95); outer(l,C,STNd,5);
+    gaps_z(l,17,-32,32,g1,COUNT(g1),1.2f,4.5f,C,STN,3.3f);
+    pillar(l,-6.2f,17,2.4f,5.8f,C,STNd); pillar(l,4.2f,17,2.4f,5.8f,C,STNd);
+    box(l,-27,28.5f,8,5,3.6f,P,SAND); box(l,27,28,9,6,3.6f,P,SANDd);
+    box(l,-22,21.5f,2.4f,2.4f,1.2f,W,WOOD); box(l,-9,22,2.4f,1.2f,1.2f,W,WOODd);
+    box(l,8,22.5f,1.2f,2.4f,1.2f,W,WOOD); box(l,14,28,1.6f,1.6f,1.4f,W,WOODd);
+    gaps_x(l,-23,-8,17,g2,COUNT(g2),1,4.2f,C,STN,3); box(l,-28.5f,12,1.8f,1.8f,1.2f,W,WOOD); box(l,-27,2.5f,2.2f,1.4f,1.2f,W,WOODd); box(l,-29.5f,-3,1.6f,1.6f,1.4f,W,WOOD);
+    gaps_x(l,-12,-8,17,g3,COUNT(g3),1,4.2f,C,STN,3); wall_x(l,-17.5f,-3,5.5f,.8f,1.1f,C,MOSS); wall_z(l,5.5f,-22,-20.5f,.8f,1.1f,C,MOSS);
+    box(l,-17.5f,10,3,3,1,C,STNl); box(l,-17.5f,10,.9f,.9f,2.4f,C,STN); box(l,-20,-4.5f,2.2f,2.2f,1.4f,W,WOODd);
+    gaps_x(l,12,-8,17,g3,COUNT(g3),1,4.2f,C,STN,3); box(l,0,10,3.2f,3.2f,1,C,STNl); box(l,0,10,1,1,2.6f,C,STN);
+    pillar(l,-6,11,1.2f,3.6f,C,STN); pillar(l,6,11,1.2f,3.6f,C,STN); pillar(l,-6,-2.5f,1.2f,3.6f,C,STN); pillar(l,6,-2.5f,1.2f,3.6f,C,STN);
+    box(l,-3,2,2.4f,1.2f,1.2f,W,WOOD); box(l,3.5f,4.5f,1.2f,2.4f,1.2f,W,WOODd);
+    { static const float n[]={16.5f,20.5f},s[]={16.5f,20.5f}; strike_doors d={n,2,s,2,NULL,0,NULL,0}; room(l,15,1,22,11,.7f,3.8f,P,SAND,2.7f,d,false,V(80,84,92)); }
+    box(l,14,14,2.4f,1.2f,1.2f,W,WOOD); box(l,22,14.5f,2,2,1.4f,W,WOODd); box(l,28,12,2.4f,3.4f,2.2f,W,WOOD); box(l,27,4,2,2,1.3f,W,WOODd); box(l,29,-3,2.4f,2.4f,1.2f,W,WOOD);
+    gaps_z(l,-8,-32,32,g4,COUNT(g4),1.2f,4.5f,C,STN,3.2f); gaps_x(l,-10,-32,-8,g5,COUNT(g5),1,4.5f,C,STN,3.2f);
+    platform(l,-31.5f,-31.5f,-22,-26,2.4f,C,STNl); stairs_z(l,-30,-27.5f,-21.5f,-1,6,C,STNl);
+    box_y(l,-31.5f,2.4f,-26.3f,-30,3.1f,-26,C,STN); box_y(l,-27.5f,2.4f,-26.3f,-22,3.1f,-26,C,STN);
+    box(l,-23.5f,-14.5f,2.4f,2.4f,1.2f,W,WOOD); box(l,-17,-13,2,2,1.4f,W,WOODd); box(l,-20.5f,-21,3,1.2f,1.1f,C,STNl); box(l,-14,-19,1.6f,1.6f,1.2f,W,WOOD);
+    pillar(l,-27,-14,1.4f,4,C,STN); pillar(l,-14,-24.5f,1.4f,3.6f,C,STN);
+    gaps_x(l,10,-32,-8,g6,COUNT(g6),1,4.5f,C,STN,3.2f); pillar(l,-4.5f,-14,1.2f,4.5f,C,STN); pillar(l,4.5f,-14,1.2f,4.5f,C,STN);
+    box(l,-3.6f,-21.5f,.6f,3.4f,1.2f,C,STN); box(l,3.6f,-21.5f,.6f,3.4f,1.2f,C,STN); box(l,-8,-30,2,1,1,W,WOODd); box(l,8,-30,2,1,1,W,WOODd);
+    box(l,27.5f,-27,8,8,7,C,STNd); platform(l,11,-31.5f,19,-27.25f,2.8f,C,STNl); stairs_z(l,13,15.5f,-22,-1,7,C,STNl);
+    box(l,18,-14,2.4f,2.4f,1.2f,W,WOOD); box(l,23,-20,1.6f,1.6f,1.4f,W,WOODd); box(l,21.5f,-11.5f,3,1.2f,1.1f,C,STNl); box(l,15,-12,1.4f,1.4f,1,W,WOODd); pillar(l,26,-15,1.2f,3.8f,C,RED);
+    set_core(l,0,-25,V(88,102,116)); spawns(l,-18,5,27,-6,3,-29.5f); zones(l,V(-20,0,-18),5.5f,V(20,0,-17.5f),5,V(0,0,3),6.5f);
+    holds(l,(mv_vec3[]){V(-26,0,-11),V(-16,0,-22),V(25,0,-13),V(17.5f,0,-23),V(0,0,-18)},(mv_vec3[]){V(-8,0,-5),V(-4,0,-6),V(0,0,-6.5f),V(4,0,-6),V(8,0,-5)},(mv_vec3[]){V(-6,0,-24),V(6,0,-24),V(-5,0,-28),V(5,0,-28),V(0,0,-21)},(mv_vec3[]){V(-2,0,-14),V(0,0,-16),V(2,0,-14)});
+}
+
+static void build_depot(strike_level *l)
+{
+    const mv_vec3 CON=V(112,118,126),CONd=V(86,92,100),CORR=V(86,108,134),CRATE=V(152,114,68),CRATEd=V(120,88,52),CGRN=V(68,116,92),CRED=V(150,60,52),CBLU=V(62,96,146),HAZ=V(204,164,40),MET=V(88,102,116);
+    const strike_material C=STRIKE_MAT_CONCRETE,P=STRIKE_MAT_PLASTER,W=STRIKE_MAT_WOOD,M=STRIKE_MAT_METAL;
+    static const float g1[]={-28,-21,-5.5f,5.5f,20,27}; static const float g2[]={-9,-5,-3,0,1,5,6,9,10,14};
+    static const float g3[]={-9,-5,-3,1,7,11,12,16};
+    static const float g5[]={-27,-22,-17,-13.5f}; static const float g6[]={13,16.5f,25,29.5f}; static const float g7[]={-25,-20,-14,-10.5f};
+    atmosphere(l,V(-.22f,-.90f,-.28f),V(170,180,194),V(110,128,152),26,82); outer(l,C,CONd,5);
+    gaps_z(l,18,-32,32,g1,COUNT(g1),1,4,C,CON,3.2f); box(l,-24,26,6,2.6f,2.6f,M,CRED); box(l,24,25,6,2.6f,2.6f,M,CBLU);
+    box(l,-12,23,2.4f,1.2f,1.2f,W,CRATE); box(l,12,23,1.2f,2.4f,1.2f,W,CRATEd); box(l,-16,30,1.6f,1.6f,1.4f,W,CRATE);
+    gaps_x(l,-5.5f,-12,18,g2,COUNT(g2),.6f,4.2f,P,CORR,2.2f); box_y(l,-5.8f,0,-3,-5.2f,1,0,P,CORR); box_y(l,-5.8f,0,6,-5.2f,1,9,P,CORR);
+    gaps_x(l,5.5f,-12,18,g3,COUNT(g3),.6f,4.2f,P,CORR,2.2f); box_y(l,5.2f,0,-9,5.8f,1,-5,P,CORR); box_y(l,5.2f,0,12,5.8f,1,16,P,CORR);
+    box(l,-2,8,2.4f,2.4f,1.2f,W,CRATE); box(l,2.5f,-2,2.4f,2.4f,1.4f,W,CRATEd); box(l,-1,-7,2,2,1.2f,W,CRATE); box(l,3,13,1.6f,1.6f,1.4f,W,CRATE);
+    { static const float n[]={-11.5f,-8.5f},e[]={10,14}; strike_doors d={n,2,NULL,0,NULL,0,e,2}; room(l,-12,8,-7,16,.6f,3.6f,P,CORR,2.6f,d,false,V(80,84,92)); }
+    box(l,-17,4,9,2.8f,3.2f,M,CGRN); box(l,-26,9,2.4f,2.4f,1.2f,W,CRATE); box(l,-20,13,1.6f,1.6f,1.4f,W,CRATEd); box(l,-29,3,2.8f,5,2.6f,M,HAZ);
+    box(l,18,12,10,2.8f,3.2f,M,CBLU); box(l,24,4,2.8f,8,3.2f,M,CRED); box(l,12,5,2.4f,2.4f,1.2f,W,CRATEd); box(l,29,13,1.8f,1.8f,1.4f,W,CRATE); box(l,15,0,1.6f,1.6f,1.2f,W,CRATE);
+    gaps_z(l,-5,-31.5f,-9.5f,(float[]){-28,-19,-14,-10.5f},4,1,5,C,CON,3); gaps_x(l,-9.5f,-32,-5,g5,COUNT(g5),1,5,C,CON,3);
+    pillar(l,-24,-14,1.2f,5,C,CONd); pillar(l,-17,-14,1.2f,5,C,CONd); pillar(l,-24,-22,1.2f,5,C,CONd); pillar(l,-17,-22,1.2f,5,C,CONd);
+    platform(l,-31.5f,-31.5f,-24,-22.5f,2.4f,M,MET); stairs_x(l,-29.5f,-27,-19.5f,-1,6,M,MET);
+    box(l,-28,-10,3,3,1.2f,W,CRATE); box(l,-20,-18,2.4f,2.4f,1.4f,W,CRATEd); box(l,-13,-12,2,2,1.2f,W,CRATE); box(l,-22,-27,3,1.4f,1.2f,W,CRATE);
+    gaps_z(l,-3,9.5f,31.5f,g6,COUNT(g6),1,5,C,CON,3); gaps_x(l,9.5f,-32,-3,g7,COUNT(g7),1,5,C,CON,3);
+    box(l,15,-26,7,2.8f,3,M,CRED); box(l,26,-27,2.8f,6,3,M,CGRN); box(l,16,-8,2.8f,5,3,M,CBLU);
+    box(l,21,-12,2.4f,2.4f,1.2f,W,CRATE); box(l,24.5f,-18,1.8f,1.8f,1.4f,W,CRATEd); box(l,18,-18.5f,1.6f,1.6f,1.2f,W,CRATE);
+    platform(l,27,-31.5f,31.5f,-21,2.4f,M,MET); stairs_z(l,28,30.5f,-15.5f,-1,7,M,MET);
+    { static const float s[]={-3,3},w[]={-28,-24},e[]={-28,-24}; strike_doors d={NULL,0,s,2,w,2,e,2}; room(l,-5,-31,5,-21,.6f,3.6f,P,CON,2.6f,d,false,V(80,84,92)); }
+    pillar(l,-6.5f,-15,1.2f,4,C,CONd); pillar(l,6.5f,-15,1.2f,4,C,CONd); box(l,-7,-18.5f,2,2,1.2f,W,CRATE); box(l,7,-18.5f,2,2,1.2f,W,CRATEd);
+    set_core(l,0,-26,V(88,102,116)); spawns(l,-8,4,28,-4,2,-29.5f); zones(l,V(-19,0,-16),6,V(21,0,-16),5,V(0,0,2),6.5f);
+    holds(l,(mv_vec3[]){V(-26,0,-13),V(-13,0,-19),V(26,0,-9),V(14,0,-15),V(0,0,-17)},(mv_vec3[]){V(-4,0,-9),V(0,0,-10.5f),V(4,0,-9),V(-3,0,-14),V(3,0,-14)},(mv_vec3[]){V(-6,0,-25),V(6,0,-25),V(-3,0,-29),V(3,0,-29),V(0,0,-19.5f)},(mv_vec3[]){V(-3,0,-16),V(0,0,-17),V(3,0,-16)});
+}
+
+static void build_silo(strike_level *l)
+{
+    const mv_vec3 CON=V(116,120,124),CONd=V(84,88,94),STEEL=V(92,106,120),GRN=V(80,140,96),HAZ=V(204,164,40),TEAL=V(60,120,130),CRED=V(150,60,52),CBLU=V(62,96,146),CRATE=V(150,112,66);
+    const strike_material C=STRIKE_MAT_CONCRETE,P=STRIKE_MAT_PLASTER,W=STRIKE_MAT_WOOD,M=STRIKE_MAT_METAL;
+    static const float n[]={-7,-3,3,7},s[]={-3,3},w[]={-20,-16,-3,1},e[]={-20,-16,-3,1};
+    static const float g1[]={-19,-14,-8,-4,1,5},g2[]={-18,-13,-7,-2.5f,2,5.5f};
+    atmosphere(l,V(-.35f,-.55f,-.50f),V(150,168,186),V(66,94,130),18,64); outer(l,C,CONd,5);
+    box(l,-24,24,6,2.6f,2.6f,M,CRED); box(l,25,22,6,2.6f,2.6f,M,CBLU); box(l,-12,18,4.4f,4.4f,5,C,CONd); box(l,13,19,4.4f,4.4f,5,C,CON);
+    box(l,0,13.5f,4,3,2.8f,P,CON); box(l,-7,22,3,1,1,C,CON); box(l,7,23,3,1,1,C,CON); box(l,-18,29,1.8f,1.8f,1.4f,W,CRATE); box(l,18,30,1.8f,1.8f,1.4f,W,CRATE);
+    { strike_doors d={n,COUNT(n),s,COUNT(s),w,COUNT(w),e,COUNT(e)}; room(l,-17,-24,17,6,1.2f,6,C,CON,3.4f,d,true,CONd); }
+    gaps_x(l,-8.6f,-24,6,g1,COUNT(g1),.8f,5.5f,C,CON,3.2f); gaps_x(l,8.6f,-24,6,g2,COUNT(g2),.8f,5.5f,C,CON,3.2f);
+    box(l,0,-12,5.5f,5.5f,3.8f,C,GRN); box(l,0,-12,2,2,5.4f,M,STEEL); pillar(l,-5,-5,1.2f,5.5f,C,CONd); pillar(l,5,-5,1.2f,5.5f,C,CONd); pillar(l,-5,-17,1.2f,5.5f,C,CONd); pillar(l,5,-17,1.2f,5.5f,C,CONd);
+    box(l,-4,1,3,1.4f,1.3f,M,HAZ); box(l,4,-9.5f,1.4f,3,1.3f,M,HAZ);
+    platform(l,-16.4f,-23.4f,-12.5f,-18.5f,2.8f,M,STEEL); stairs_z(l,-16.2f,-13.2f,-13.25f,-1,7,M,STEEL); box_y(l,-13.2f,2.8f,-18.8f,-12.5f,3.5f,-18.5f,M,STEEL);
+    box(l,-13,-2,3,3,1.4f,M,TEAL); box(l,-10.5f,-9,1.6f,1.6f,1.2f,W,CRATE); box(l,-15,-7,2,2,1.4f,W,CRATE); pillar(l,-14.2f,-9.5f,1.2f,5.5f,C,CONd);
+    platform(l,9.5f,-23.5f,16.4f,-18.6f,2.4f,M,STEEL); stairs_z(l,13.5f,16,-14.1f,-1,6,M,STEEL); box(l,14.8f,-8,2.2f,2.2f,1.2f,W,CRATE); box(l,15.2f,-3.5f,1.8f,3,1.3f,M,TEAL);
+    box(l,-24,-8,4.6f,4.6f,6,C,CONd); box(l,-24,-16,4.6f,4.6f,6,C,CON); box(l,-28.5f,2,2.4f,5,2.6f,M,CRED); box(l,-22,10,2,2,1.2f,W,CRATE); box_y(l,-31.5f,3,-12.5f,-18.2f,3.6f,-11,M,TEAL); box(l,-30,-22,2.2f,2.2f,1.4f,W,CRATE);
+    box(l,26,6,6,2.6f,2.6f,M,CBLU); box(l,22,-7,2.8f,6,2.8f,M,CRED); box(l,27,-18,5,5,4.6f,C,CONd); box(l,29.5f,-6,1.8f,1.8f,1.4f,W,CRATE); box(l,23,13,2.4f,1.2f,1.2f,W,CRATE); box_y(l,18.2f,3,-3,31.5f,3.6f,-1.5f,M,TEAL);
+    box(l,-12,-31,3,1.2f,1.2f,W,CRATE); box(l,12,-31,3,1.2f,1.2f,W,CRATE); box(l,-26,-31,3,1.4f,2.6f,M,CRED);
+    set_core(l,0,-20,V(88,102,116)); spawns(l,-8,4,28,-6,3,-29.5f); zones(l,V(-12.5f,0,-8),5.5f,V(12.5f,0,-9.5f),4.5f,V(0,0,-1),6.5f);
+    holds(l,(mv_vec3[]){V(-14,0,-4),V(-10.5f,0,-12),V(14,0,-6),V(11.5f,0,-12.5f),V(0,0,-17)},(mv_vec3[]){V(-5,0,-9),V(-3,0,-14),V(0,0,-17),V(3,0,-9.5f),V(5,0,-14)},(mv_vec3[]){V(-6.5f,0,-21.5f),V(6.5f,0,-21.5f),V(-2.5f,0,-16),V(2.5f,0,-16),V(0,0,-23)},(mv_vec3[]){V(-2,0,-6),V(0,0,-7.5f),V(2,0,-6)});
+}
+
+static void build_obelisk(strike_level *l)
+{
+    const mv_vec3 SAND=V(200,176,128),SANDd=V(166,138,98),LIME=V(214,196,160),GOLD=V(210,170,60),DRED=V(140,60,50),WATER=V(48,118,160),WOOD=V(150,108,64),WOODd=V(116,82,50),PALM=V(78,120,70);
+    const strike_material C=STRIKE_MAT_CONCRETE,P=STRIKE_MAT_PLASTER,W=STRIKE_MAT_WOOD,F=STRIKE_MAT_FLOOR;
+    static const float g1[]={-27,-20,-6,6,20,27},g2[]={-3,1,8,12},g3[]={-5,-1,6,10};
+    static const float g4[]={-28,-22,-16,-11,-6,6,18,24,27,30.5f},g5[]={-27,-22,-16,-12},g6[]={-26,-21,-17,-13};
+    atmosphere(l,V(-.30f,-.62f,-.55f),V(226,200,156),V(120,160,210),34,110); outer(l,C,SANDd,5);
+    gaps_z(l,18,-32,32,g1,COUNT(g1),1,4.2f,C,SAND,3.2f); pillar(l,-14,24,.8f,3.6f,W,WOODd); box_y(l,-15.4f,3.6f,22.6f,-12.6f,4,25.4f,P,PALM); pillar(l,14,24,.8f,3.6f,W,WOODd); box_y(l,12.6f,3.6f,22.6f,15.4f,4,25.4f,P,PALM); pillar(l,-27,28,.8f,3.6f,W,WOODd); box_y(l,-28.4f,3.6f,26.6f,-25.6f,4,29.4f,P,PALM); pillar(l,27,28,.8f,3.6f,W,WOODd); box_y(l,25.6f,3.6f,26.6f,28.4f,4,29.4f,P,PALM);
+    box(l,-11,21.5f,2.4f,1.2f,1.2f,W,WOOD); box(l,11,21.5f,1.2f,2.4f,1.2f,W,WOODd); box(l,-22,23,3,1.4f,1.1f,C,LIME); box(l,22,24,3,1.4f,1.1f,C,LIME);
+    box_y(l,-3.5f,0,-8,3.5f,.02f,18,F,WATER); gaps_x(l,-7,-8,18,g2,COUNT(g2),.8f,3.4f,C,LIME,2.6f); gaps_x(l,7,-8,18,g3,COUNT(g3),.8f,3.4f,C,LIME,2.6f);
+    pillar(l,-4.5f,13,1,6.5f,C,GOLD); pillar(l,4.5f,13,1,6.5f,C,GOLD); pillar(l,-4.5f,-3,1,6.5f,C,GOLD); pillar(l,4.5f,-3,1,6.5f,C,GOLD); box(l,0,7,3,5,1.6f,C,LIME);
+    { static const float n[]={-24.5f,-21.5f},s[]={-24.5f,-21.5f}; strike_doors d={n,2,s,2,NULL,0,NULL,0}; room(l,-27,3,-19,12,.7f,3.6f,P,SAND,2.6f,d,false,V(80,84,92)); }
+    { static const float n[]={-14,-11},e[]={0,3}; strike_doors d={n,2,NULL,0,NULL,0,e,2}; room(l,-15,-3,-10,5,.7f,3.6f,P,SANDd,2.6f,d,false,V(80,84,92)); }
+    box(l,-24,-4,3,1.4f,1.2f,W,WOOD); box(l,-12,10.5f,2.4f,1.2f,1.2f,W,WOODd); box(l,-30,8,1.8f,1.8f,1.4f,W,WOOD); box(l,-16,14,2,2,1.3f,W,WOODd); box(l,-29.5f,-3,2,3,2.4f,P,DRED);
+    { static const float n[]={16,22},s[]={15,19},w[]={2,6}; strike_doors d={n,2,s,2,w,2,NULL,0}; room(l,14,-2,24,8,.8f,3.4f,C,LIME,2.6f,d,false,V(80,84,92)); }
+    pillar(l,11,13,1.2f,3.8f,C,LIME); pillar(l,11,4.5f,1.2f,3.8f,C,LIME); pillar(l,28,9,1.2f,3.8f,C,LIME); pillar(l,28,1,1.2f,3.8f,C,LIME); wall_x(l,27,11,16,.8f,1.2f,C,SAND); wall_z(l,12.5f,17.5f,25,.8f,1.2f,C,SAND); platform(l,24,14,31.5f,17.5f,1.2f,P,SAND); box(l,20,12.5f,2.2f,2.2f,1.2f,W,WOOD); box(l,30,-5,2,2,1.3f,W,WOODd);
+    gaps_z(l,-8,-32,32,g4,COUNT(g4),1,4.5f,C,SAND,3.2f); gaps_x(l,-9,-32,-8,g5,COUNT(g5),1,4.5f,C,SAND,3.2f);
+    { int i,j; const float xs[]={-27,-20.5f,-14},zs[]={-13,-19,-25}; for(i=0;i<3;++i) for(j=0;j<3;++j) pillar(l,xs[i],zs[j],1.4f,4.2f,C,LIME); }
+    platform(l,-31.5f,-31.5f,-24,-28,1.6f,C,GOLD); stairs_z(l,-30,-27.5f,-25,-1,4,C,GOLD); box(l,-23,-9.5f,2.4f,1.2f,1.2f,W,WOOD); box(l,-30,-16,1.8f,1.8f,1.4f,W,WOODd); box(l,-17,-22,2,2,1.2f,W,WOOD);
+    platform(l,-4,-23,4,-13,1.2f,C,LIME); platform(l,-2,-21,2,-15,2.4f,C,SANDd); pillar(l,-7,-11,1.2f,3.8f,C,LIME); pillar(l,7,-11,1.2f,3.8f,C,LIME); box(l,-6.5f,-27,2,1,1,W,WOODd); box(l,6.5f,-27,2,1,1,W,WOODd);
+    gaps_x(l,9,-32,-8,g6,COUNT(g6),1,4.5f,C,SAND,3.2f); box(l,26,-26,5.6f,5.6f,.8f,C,LIME); box(l,26,-26,3.2f,3.2f,8.5f,C,GOLD); box(l,18,-12,2.4f,2.4f,1.2f,W,WOOD); box(l,24,-19,1.8f,1.8f,1.4f,W,WOODd); box(l,21.5f,-13,3,1.2f,1.1f,C,LIME); pillar(l,14,-20,1.4f,4.2f,C,LIME); pillar(l,29,-13,1.4f,4.2f,C,LIME); box(l,15,-28,4,2,1.6f,C,LIME); wall_z(l,-23,17,22,.8f,1.3f,C,SAND);
+    set_core(l,0,-27,V(88,102,116)); spawns(l,-8,4,28,-6,3,-30.5f); zones(l,V(-20.5f,0,-17),5.5f,V(21,0,-16),5,V(0,0,3),6);
+    holds(l,(mv_vec3[]){V(-25,0,-10),V(-12.5f,0,-17),V(26,0,-10),V(15,0,-15),V(0,0,-10)},(mv_vec3[]){V(-5,0,-6),V(5,0,-6),V(-2,0,-5),V(2,0,-5),V(0,0,-6.5f)},(mv_vec3[]){V(-7,0,-22),V(7,0,-22),V(-6,0,-29),V(6,0,-29),V(0,0,-24.5f)},(mv_vec3[]){V(-6,0,-12),V(0,0,-10.5f),V(6,0,-12)});
+}
+
+bool strike_level_build_map(strike_level *level, int map_id)
+{
+    if (level == NULL) return false;
+    switch (map_id) {
+        case STRIKE_MAP_DEPOT: build_depot(level); break;
+        case STRIKE_MAP_SILO: build_silo(level); break;
+        case STRIKE_MAP_OBELISK: build_obelisk(level); break;
+        case STRIKE_MAP_CITADEL:
+        default: build_citadel(level); break;
+    }
+    return !level->build_failed;
+}
