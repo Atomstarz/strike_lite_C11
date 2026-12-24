@@ -24,6 +24,34 @@ static bool mouse_pressed_cb(void *ctx, int button) { fake_input *f = ctx; retur
 static void mouse_delta_cb(void *ctx, float *x, float *y) { fake_input *f = ctx; *x = f->dx; *y = f->dy; }
 static void cursor_cb(void *ctx, bool captured) { ((fake_input *)ctx)->captured = captured; }
 
+static void test_box_zoom(strike_input_backend backend)
+{
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_BOXES;
+    fake_input input={0};
+    backend.context=&input;
+    strike_game_loop g;
+    assert(strike_game_loop_init(&g,&s,NULL,NULL,&backend,42,NULL,NULL));
+    assert(strike_game_loop_start_match(&g));
+    strike_game_loop_set_buy_open(&g,true);
+    assert(strike_game_loop_try_buy(&g,2));
+    strike_game_loop_set_buy_open(&g,false);
+    /* Один кадр на клик при восьми кадрах на тик симуляции. */
+    for(int i=0;i<512;i++)strike_game_loop_update(&g,1.f/512);
+    for(int step=1;step<=3;step++){
+        for(int i=0;i<256;i++){
+            input.mouse_pressed[1]=i==0;
+            strike_game_loop_update(&g,1.f/512);
+        }
+        assert(g.runtime.player.scoped==(step!=3));
+        if(step==1)assert(fabsf(g.current_fov-22)<.03f);
+        if(step==2)assert(fabsf(g.current_fov-11)<.03f);
+        if(step==3)assert(g.current_fov==s.fov);
+    }
+    strike_game_loop_destroy(&g);
+}
+
 static void test_scope_cycle(strike_input_backend backend)
 {
     strike_weapon_catalog list;
@@ -56,6 +84,20 @@ static void test_scope_cycle(strike_input_backend backend)
             input.mouse_down[1]=!toggle;
             for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
             assert(p->scoped && fabsf(g.current_fov-def->zoom_fov)<.01f);
+            if(toggle){
+                /* Отдельные клики без удержания, включая полный выход. */
+                for(int level=2;level<=5;level++){
+                    input.mouse_pressed[1]=true;
+                    strike_game_loop_update(&g,dt);
+                    input.mouse_pressed[1]=false;
+                    for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+                    assert(p->scoped==(level%3!=0));
+                    if(level%3==2)assert(g.current_fov<def->zoom_fov*.6f);
+                    if(level%3==0)assert(g.current_fov==s.fov);
+                    if(level%3==1)assert(fabsf(g.current_fov-def->zoom_fov)<.01f);
+                }
+            }
+            float selected=g.current_fov;
             for(int cancel=0;cancel<2;cancel++){
                 input.mouse_pressed[0]=input.mouse_down[0]=true;
                 strike_game_loop_update(&g,dt);
@@ -77,6 +119,10 @@ static void test_scope_cycle(strike_input_backend backend)
                 } while(w->cooldown>0);
                 assert(fabsf((float)ticks*dt-def->interval)<dt+.0001f);
                 assert(p->scoped==!cancel);
+                if(!cancel){
+                    for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+                    assert(fabsf(g.current_fov-selected)<.01f);
+                }
             }
             w->mag=1;
             input.mouse_down[1]=input.mouse_pressed[1]=true;
@@ -327,6 +373,7 @@ int main(void)
     assert(game.runtime.enemies[0].hp>0 && game.runtime.player.hp==100);
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
+    test_box_zoom(backend);
     test_scope_cycle(backend);
     test_range_cadence(backend);
     test_stops(backend);

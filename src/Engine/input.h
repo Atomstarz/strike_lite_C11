@@ -37,7 +37,8 @@ typedef struct strike_input {
     int bindings[STRIKE_ACTION_COUNT];
     bool captured;
     bool toggle_aim, toggle_crouch;
-    bool aim_latch, crouch_latch;
+    unsigned char aim_latch; /* 0 — выключено, 1 и 2 — ступени оптики. */
+    bool allow_second_zoom, crouch_latch;
     bool wheel_up_bound, wheel_down_bound, wheel_cycle;
     int capture_skip_frames;
 } strike_input;

@@ -234,7 +234,7 @@ static void options(canvas *c,strike_game_loop *g)
         s->volume=slider(c,155,420,"Громкость",s->volume,0,1,.01f);
         if(IsAudioDeviceReady())SetMasterVolume(s->volume);
         if(button(c,679,241,436,52,"Инверсия мыши",s->invert_y))s->invert_y=!s->invert_y;
-        if(button(c,679,315,436,52,"Прицеливание по нажатию",s->toggle_aim))s->toggle_aim=!s->toggle_aim;
+        if(button(c,679,315,436,52,s->toggle_aim?"Зум по клику · 2 ступени":"Зум при удержании",s->toggle_aim))s->toggle_aim=!s->toggle_aim;
         if(button(c,679,389,436,52,"Приседание по нажатию",s->toggle_crouch))s->toggle_crouch=!s->toggle_crouch;
         if(button(c,679,463,436,52,"Подсказки",s->show_hints))s->show_hints=!s->show_hints;
     }else if(u->tab==1){

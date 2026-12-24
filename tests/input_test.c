@@ -82,6 +82,7 @@ int main(void)
     strike_input_set_captured(&input, false);
     assert(!fake.cursor_captured);
     memset(&fake,0,sizeof fake);
+    settings.toggle_aim=false; /* Проверка режима удержания. */
     settings.keys[STRIKE_ACT_FIRE]='V';
     settings.keys[STRIKE_ACT_AIM]=STRIKE_MOUSE_BUTTON_BASE+4;
     settings.keys[STRIKE_ACT_PRIMARY]='X';

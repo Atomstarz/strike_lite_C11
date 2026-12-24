@@ -11,7 +11,7 @@ static void test_defaults(void)
     strike_settings s;
     strike_settings_default(&s);
     assert(s.sensitivity == 2.0f);
-    assert(s.zoom_sens == 1.0f);
+    assert(s.zoom_sens == 1.0f && s.toggle_aim);
     assert(s.res_w == 1280 && s.res_h == 720);
     assert(s.fov == 75.0f && s.max_fps == 144);
     assert(s.volume > 0.59f && s.volume < 0.61f);
@@ -28,6 +28,7 @@ static void test_round_trip(void)
     strike_settings saved, loaded;
     strike_settings_default(&saved);
     saved.sensitivity = 4.25f;
+    saved.toggle_aim=false;
     saved.zoom_sens = 1.4f;
     saved.invert_y = true;
     saved.res_w = 1920;
@@ -50,6 +51,7 @@ static void test_round_trip(void)
     assert(strike_settings_save(&saved, path));
     assert(strike_settings_load(&loaded, path));
     assert(fabsf(loaded.sensitivity - 4.25f) < 1.0e-5f);
+    assert(!loaded.toggle_aim);
     assert(fabsf(loaded.zoom_sens - 1.4f) < 1.0e-5f);
     assert(loaded.invert_y);
     assert(loaded.res_w == 1920 && loaded.res_h == 1080);

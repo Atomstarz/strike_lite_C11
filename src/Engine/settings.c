@@ -70,6 +70,7 @@ void strike_settings_default(strike_settings *s)
     if (s == NULL) return;
     memset(s, 0, sizeof(*s));
     s->sensitivity = 2.0f; s->zoom_sens = 1.0f;
+    s->toggle_aim = true;
     s->wheel_cycle = true;
     memcpy(s->keys, k_default_keys, sizeof(k_default_keys));
     s->res_w = 1280; s->res_h = 720; s->display_mode = 0;

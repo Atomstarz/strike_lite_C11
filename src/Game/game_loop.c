@@ -399,9 +399,10 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
     player->scoped = weapon && weapon->def.zoom_fov>0 && input_copy.aim_held &&
         weapon->cooldown<=0 && weapon->mag>0 && !weapon->reloading && strike_player_alive(player);
     if (player->scoped) {
-        game->zoom_t += (1.0f-game->zoom_t)*min_float(1.0f,14.0f*dt);
-        game->current_fov = game->settings.fov +
-            (weapon->def.zoom_fov-game->settings.fov)*game->zoom_t;
+        const float target=weapon->def.zoom_fov*(game->input.aim_latch==2 ? .5f : 1.0f);
+        const float blend=min_float(1.0f,14.0f*dt);
+        game->zoom_t += (1.0f-game->zoom_t)*blend;
+        game->current_fov += (target-game->current_fov)*blend;
     } else {
         exit_scope(game);
     }
@@ -481,6 +482,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
     /* Сбрасываем оптику только после расчёта выстрела. Состояние ПКМ
        остаётся у подсистемы ввода, в том числе при переключении по клику. */
     weapon = strike_player_weapon(player);
+    if (!strike_player_alive(player)) game->input.aim_latch=0;
     if (!weapon || weapon->cooldown>0 || weapon->reloading || !strike_player_alive(player)) {
         exit_scope(game);
     }
@@ -503,6 +505,11 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     /* Пока курсор свободен, fire_held принудительно ложен. Такой кадр
        не подтверждает отпускание ЛКМ при закрытии магазина через B. */
     const bool captured_at_poll = strike_input_is_captured(&game->input);
+    /* Обрабатываем клики каждый кадр, включая промежутки между тиками.
+       Во время работы затвора повторный клик отменяет возврат оптики. */
+    const strike_weapon *active=strike_player_weapon_const(&game->runtime.player);
+    game->input.allow_second_zoom=active && active->def.zoom_fov>0 &&
+        active->cooldown<=0 && !active->reloading && active->mag>0;
     strike_input_update(&game->input);
     frame = strike_input_get_frame(&game->input);
     if (frame == NULL) return;

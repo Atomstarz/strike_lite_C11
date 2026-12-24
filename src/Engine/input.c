@@ -100,7 +100,7 @@ void strike_input_set_toggles(strike_input *input, bool toggle_aim, bool toggle_
 void strike_input_reset_latches(strike_input *input)
 {
     if (input == NULL) return;
-    input->aim_latch = false;
+    input->aim_latch = 0;
     input->crouch_latch = false;
 }
 
@@ -169,11 +169,15 @@ void strike_input_update(strike_input *input)
         if (code_pressed(input, input->bindings[STRIKE_ACT_PRIMARY+i])) f->weapon_slot = i + 1;
     }
     if (input->toggle_aim) {
-        if (code_pressed(input, input->bindings[STRIKE_ACT_AIM])) input->aim_latch = !input->aim_latch;
-        f->aim_held = input->aim_latch;
+        if (code_pressed(input, input->bindings[STRIKE_ACT_AIM])) {
+            if (!input->aim_latch) input->aim_latch=1;
+            else if (input->aim_latch==1 && input->allow_second_zoom) input->aim_latch=2;
+            else input->aim_latch=0;
+        }
+        f->aim_held = input->aim_latch!=0;
     } else {
         f->aim_held = code_down(input, input->bindings[STRIKE_ACT_AIM]);
-        input->aim_latch = false;
+        input->aim_latch = 0;
     }
     float scroll = input->wheel_cycle ? wheel(input) : 0;
     f->next_weapon = code_pressed(input, input->bindings[STRIKE_ACT_NEXT]) ||
