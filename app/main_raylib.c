@@ -429,7 +429,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d", (int)fmaxf(player->hp, 0.0f), (int)player->armor);
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
     (void)snprintf(line, sizeof(line), "$%d   KILLS %d", money, runtime->kills);
-    if(boxes)snprintf(line,sizeof line,"KILLS %d    HITS %lu / %lu",runtime->kills,game->combat.hits,game->combat.shots_fired);
+    if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"KILLS %d    HITS %lu / %lu",runtime->kills,game->combat.hits,game->combat.shots_fired);
     DrawText(line, 30, height - 39, 18, (Color){235, 194, 100, 255});
 
     if (weapon != NULL) {
@@ -557,7 +557,13 @@ int main(int argc, char **argv)
     sl_ui_init(&ui,&game);
     ui.network=network_enabled;
     bool start_boxes=argc>1 && strcmp(argv[1],"--boxes")==0;
-    if(start_boxes)game.runtime.settings.map=STRIKE_MAP_BOXES;
+    if(start_boxes){
+        game.runtime.settings.map=STRIKE_MAP_BOXES;
+        for(int i=2;i<argc;i++){
+            if(!strcmp(argv[i],"--economy"))game.runtime.box_economy=true;
+            if(!strcmp(argv[i],"--compact"))game.runtime.compact=true;
+        }
+    }
     bool direct=start_boxes || network_enabled || (argc>1 && strcmp(argv[1],"--foundry")==0);
     if (direct && !strike_game_loop_start_match(&game)) {
         TraceLog(LOG_ERROR, "Could not start the match");

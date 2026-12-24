@@ -96,6 +96,19 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
     size_t i;
     mv_vec3 player_spawn;
 
+    const bool boxes=runtime->level.map_id==STRIKE_MAP_BOXES;
+    const bool paid=boxes && runtime->box_economy;
+    if(paid && (runtime->match.round_no==1 || runtime->match.round_no==13)){
+        strike_economy_init(&runtime->player_wallet,800);
+        runtime->match.loss_streak[0]=runtime->match.loss_streak[1]=0;
+        runtime->player_died_last_round=true;
+        for(i=0;i<runtime->enemy_count;i++){
+            strike_enemy *e=&runtime->enemies[i];
+            e->money=800;
+            e->armor=0;
+            e->rifle=e->kit=false;
+        }
+    }
     memset(runtime->drops,0,sizeof runtime->drops);
     memset(runtime->bot_shots,0,sizeof runtime->bot_shots);
     if (runtime->player_died_last_round)
@@ -134,10 +147,10 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             enemy->rifle = false;
             enemy->kit = false;
         }
-        (void)strike_economy_bot_buy(enemy, runtime->match.mode, &runtime->rng);
+        (void)strike_economy_bot_buy(enemy, boxes ? STRIKE_MODE_PUSH : runtime->match.mode, &runtime->rng);
     }
 
-    if(runtime->level.map_id==STRIKE_MAP_BOXES){
+    if(boxes && !paid){
         strike_player_reset_loadout(&runtime->player);
         for(int slot=2;slot>=0;--slot){
             int id=runtime->box_loadout[slot]-1;
@@ -145,6 +158,8 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
         }
         strike_player_select_slot(&runtime->player,0);
         runtime->player.armor=100;
+    }
+    if(boxes){
         for(i=0;i<runtime->enemy_count;i++){
             strike_enemy *e=&runtime->enemies[i];
             float dir=e->team==STRIKE_TEAM_ATTACK ? 1.f : -1.f;
@@ -152,8 +167,8 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             e->goal=mv_vec3_make(dir*lanes[(i+(size_t)runtime->match.round_no)%5],0,-dir*10);
             e->has_goal=true;
             e->hold=false;
-            e->rifle=true;
-            e->armor=100;
+            if(!paid){e->rifle=true;e->armor=100;}
+            if(runtime->compact)e->goal.z*=.8f;
         }
     }else{
         strike_objectives_start_round(&runtime->objectives);
@@ -242,17 +257,18 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
         const bool boxes=runtime->level.map_id==STRIKE_MAP_BOXES;
         if(boxes && !enemy->have_last && mv_vec3_length(mv_vec3_sub(enemy->goal,enemy->pos))<1.6f){
             float side=enemy->team==STRIKE_TEAM_ATTACK ? 1.f : -1.f;
-            if(enemy->goal.z*side< -14){
-                enemy->goal=mv_vec3_make(-enemy->goal.x,0,10*side);
+            const float scale=runtime->compact?.8f:1;
+            if(enemy->goal.z*side< -14*scale){
+                enemy->goal=mv_vec3_make(-enemy->goal.x,0,10*side*scale);
             }else if(enemy->goal.z*side>0){
-                enemy->goal=mv_vec3_make(enemy->goal.x,0,-10*side);
+                enemy->goal=mv_vec3_make(enemy->goal.x,0,-10*side*scale);
             }else{
-                enemy->goal=mv_vec3_make(enemy->goal.x>0 ? 8.f : -8.f,0,-21*side);
+                enemy->goal=mv_vec3_make(enemy->goal.x>0 ? 8.f : -8.f,0,-21*side*scale);
             }
             enemy->repath_timer=0;
         }
         result = strike_enemy_update(enemy, dt, &world, targets, target_count);
-        if(boxes && result.fired)result.damage=30.f;
+        if(boxes && result.fired)result.damage=enemy->rifle?30.f:22.f;
         if (!result.fired) continue;
         ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
@@ -260,7 +276,7 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
                            result.hit, result.from, result.to, NULL);
         if (result.hit) {
             (void)strike_match_runtime_apply_damage(runtime, result.target_id,
-                result.damage, enemy->id, enemy->pos, boxes ? .72f : .5f);
+                result.damage, enemy->id, enemy->pos, boxes && enemy->rifle ? .72f : .5f);
         }
     }
 }
@@ -334,6 +350,19 @@ bool strike_match_runtime_load_map(strike_match_runtime *runtime, int map_id)
     strike_level_destroy(&runtime->level);
     if (!strike_level_init(&runtime->level, map_id, strike_rng_next(&runtime->rng)))
         return false;
+    /* Укороченная площадка сохраняет ширину проходов и высоту укрытий. */
+    if(map_id==STRIKE_MAP_BOXES && runtime->compact){
+        strike_level *l=&runtime->level;
+        for(size_t i=0;i<l->box_count;i++){
+            l->boxes[i].box.min.z*=.8f;
+            l->boxes[i].box.max.z*=.8f;
+        }
+        for(int i=0;i<5;i++){
+            l->attack_spawn[i].z*=.8f;
+            l->defense_spawn[i].z*=.8f;
+        }
+        l->push_zone.pos.z*=.8f;
+    }
     if (!strike_nav_rebuild(&runtime->nav)) return false;
     runtime->settings.map = (int)runtime->level.map_id;
     runtime->objectives.level = &runtime->level;
@@ -500,6 +529,8 @@ strike_buy_result strike_match_runtime_try_buy(strike_match_runtime *runtime,
                                                 int item)
 {
     if (runtime == NULL || !runtime->started) return STRIKE_BUY_NOT_FREEZE;
+    if(runtime->level.map_id==STRIKE_MAP_BOXES && item==STRIKE_BUY_DEFUSE_KIT)
+        return STRIKE_BUY_INVALID_ITEM;
     return strike_economy_try_buy(&runtime->player_wallet, &runtime->player,
                                   &runtime->weapons, item,
                                   runtime->match.phase == STRIKE_MATCH_FREEZE,

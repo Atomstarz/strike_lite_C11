@@ -176,8 +176,53 @@ static void test_spray(void)
         for(size_t i=0;i<sizeof fps/sizeof *fps;i++)spray_run(fps[i],id,ref);
     }
 }
+static void paid_match(void)
+{
+    strike_game_loop g;
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_BOXES;
+    assert(strike_game_loop_init(&g,&s,NULL,NULL,NULL,42,NULL,NULL));
+    strike_match_runtime *r=&g.runtime;
+    r->box_economy=r->compact=true;
+    assert(strike_game_loop_start_match(&g));
+    assert(fabsf(r->player.pos.z-16.8f)<.01f);
+    for(int i=0;i<5;i++)for(int j=0;j<5;j++){
+        mv_vec3 from=r->level.attack_spawn[i], to=r->level.defense_spawn[j],path[128];
+        assert(!strike_level_overlaps_any(&r->level,strike_make_body(from,.35f,1.8f)));
+        assert(!strike_level_overlaps_any(&r->level,strike_make_body(to,.35f,1.8f)));
+        assert(strike_nav_find_path(&r->nav,from,to,path,128)>0);
+        mv_vec3 delta=mv_vec3_sub(to,from);
+        from.y=1.65f;
+        float hit;
+        assert(strike_level_raycast(&r->level,from,mv_vec3_normalize(delta),mv_vec3_length(delta),&hit));
+    }
+    assert(r->player_wallet.money==800 && !r->player.owned[0] && !r->player.armor);
+    strike_game_loop_set_buy_open(&g,true);
+    assert(!strike_game_loop_try_buy(&g,0));
+    assert(strike_game_loop_try_buy(&g,STRIKE_BUY_ARMOR));
+    assert(r->player_wallet.money==150);
+    strike_game_loop_set_buy_open(&g,false);
+    for(int i=0;i<12;i++){
+        strike_match_runtime_update(r,6,false,false,false);
+        assert(strike_match_session_end_round(&r->match,STRIKE_TEAM_ATTACK,"test"));
+        strike_match_runtime_update(r,2,false,false,false);
+        if(!i){
+            strike_game_loop_set_buy_open(&g,true);
+            int balance=r->player_wallet.money;
+            assert(strike_game_loop_try_buy(&g,0));
+            assert(r->player_wallet.money==balance-2700);
+            strike_game_loop_set_buy_open(&g,false);
+        }
+    }
+    assert(r->match.round_no==13 && r->player_wallet.money==800);
+    assert(!r->player.owned[0] && !r->player.armor && !r->enemies[0].rifle);
+    strike_game_loop_destroy(&g);
+}
+
 int main(void)
 {
+    paid_match();
     input_test();
     test_spray();
     full_match();

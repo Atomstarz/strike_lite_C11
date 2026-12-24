@@ -336,7 +336,7 @@ static void buy(canvas *c,strike_game_loop *g)
 {
     sl_ui *u=c->ui;
     strike_match_runtime *r=&g->runtime;
-    bool range=r->level.map_id==STRIKE_MAP_RANGE || r->level.map_id==STRIKE_MAP_BOXES || r->duel;
+    bool range=r->level.map_id==STRIKE_MAP_RANGE || (r->level.map_id==STRIKE_MAP_BOXES && !r->box_economy) || r->duel;
     DrawRectangle(54,47,1172,625,ink);
     label(c,90,78,33,light,range?"Оружие для тренировки":"Закупка");
     label(c,734,83,24,accent,range?"БЕСПЛАТНО":TextFormat("$%d    /    %.1f сек.",r->player_wallet.money,(double)r->match.phase_time));
@@ -353,7 +353,7 @@ static void buy(canvas *c,strike_game_loop *g)
     }
     if(!range){
         if(button(c,90,536,355,51,"Броня    $650    H",false)||shop_pressed(g,KEY_H))pick=STRIKE_BUY_ARMOR;
-        if(button(c,462,536,355,51,"Набор КТ    $400    K",false)||shop_pressed(g,KEY_K))pick=STRIKE_BUY_DEFUSE_KIT;
+        if(r->level.map_id!=STRIKE_MAP_BOXES && (button(c,462,536,355,51,"Набор КТ    $400    K",false)||shop_pressed(g,KEY_K)))pick=STRIKE_BUY_DEFUSE_KIT;
     }
     for(int k=0;k<9 && k<count;k++)if(shop_pressed(g,KEY_ONE+k))pick=k;
     if(pick!=-100){
@@ -431,6 +431,12 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
             if(button(&c,82,455,411,65,"Начать матч",true))launch(&c,g,-1);
             if(button(&c,82,538,411,60,"Тренировка стрельбы",false))launch(&c,g,STRIKE_MAP_RANGE);
             if(button(&c,82,609,411,54,"Полигон 5 на 5    /    MR12",false))launch(&c,g,STRIKE_MAP_BOXES);
+            DrawRectangle(552,142,412,230,ink);
+            label(&c,574,166,19,accent,"ПОЛИГОН 5 НА 5");
+            if(button(&c,574,204,367,59,g->runtime.box_economy?"Покупка за деньги":"Бесплатная закупка",g->runtime.box_economy))
+                g->runtime.box_economy=!g->runtime.box_economy;
+            if(button(&c,574,280,367,59,g->runtime.compact?"Короткая карта":"Обычная карта",g->runtime.compact))
+                g->runtime.compact=!g->runtime.compact;
         }
     }
     if(u->message_time>0){
