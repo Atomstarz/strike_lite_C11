@@ -14,7 +14,7 @@ add_library(strike_movement STATIC
     src/Movement/weapon_speeds.c)
 target_include_directories(strike_movement PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-add_library(strike_settings STATIC src/Engine/settings.c)
+add_library(strike_settings STATIC src/Engine/settings.c src/Engine/profile.c)
 target_include_directories(strike_settings PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 add_library(strike_frame_stats STATIC src/Engine/frame_stats.c)
@@ -141,6 +141,14 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME movement_core COMMAND movement_test)
 
+    add_executable(profile_test tests/profile_test.c)
+    target_link_libraries(profile_test PRIVATE strike_settings)
+    add_test(NAME profile_migration COMMAND profile_test)
+    if(MSVC)
+        target_compile_options(profile_test PRIVATE /UNDEBUG)
+    else()
+        target_compile_options(profile_test PRIVATE -UNDEBUG)
+    endif()
     add_executable(settings_test tests/settings_test.c)
     target_link_libraries(settings_test PRIVATE strike_settings)
     if(MSVC)

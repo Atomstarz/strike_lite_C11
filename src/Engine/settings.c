@@ -1,4 +1,8 @@
+#define _POSIX_C_SOURCE 200809L
 #include "Engine/settings.h"
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 #include <errno.h>
 #include <limits.h>
@@ -259,8 +263,18 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
     if (settings == NULL || path == NULL || *path == '\0') return false;
     s = *settings;
     strike_settings_clamp(&s);
+#ifdef __linux__
+    char tmp[4096];
+    int length=snprintf(tmp,sizeof tmp,"%s.XXXXXX",path);
+    if(length<0 || (size_t)length>=sizeof tmp)return false;
+    int fd=mkstemp(tmp);
+    if(fd<0)return false;
+    file=fdopen(fd,"w");
+    if(!file){close(fd);remove(tmp);return false;}
+#else
     file = fopen(path, "w");
     if (file == NULL) return false;
+#endif
 
     (void)fprintf(file,
         "sens_v=2\ndisp_v=2\nsensitivity=%.9g\nzoom_sens=%.9g\n"
@@ -288,6 +302,10 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
     (void)fprintf(file, "keys_v=5\nwheel_cycle=%d\n", s.wheel_cycle);
     for (i = 0; i < STRIKE_ACTION_COUNT; ++i)
         (void)fprintf(file, "%s=%d\n", k_key_ids[i], s.keys[i]);
-    if (ferror(file)) { (void)fclose(file); return false; }
-    return fclose(file) == 0;
+    bool ok=!ferror(file);
+    if(fclose(file)!=0)ok=false;
+#ifdef __linux__
+    if(!ok || rename(tmp,path)){remove(tmp);return false;}
+#endif
+    return ok;
 }

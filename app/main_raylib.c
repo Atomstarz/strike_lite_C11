@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "interface.h"
+#include "Engine/profile.h"
 #include "frame_meter.h"
 #include "Game/duel.h"
 #include "Game/console.h"
@@ -489,8 +490,18 @@ int main(int argc, char **argv)
     bool running = true;
 
 
+#if defined(__linux__)
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) {
+        TraceLog(LOG_WARNING,"No desktop display available. Run Strike Lite in a desktop session.");
+        return 1;
+    }
+#endif
+    if(!sl_profile_init()){
+        fprintf(stderr,"Не удалось открыть профиль Strike Lite. Проверьте права на каталог конфигурации.\n");
+        return 1;
+    }
     strike_settings_default(&settings);
-    (void)strike_settings_load(&settings, "settings.cfg");
+    (void)strike_settings_load(&settings, sl_profile_path(SL_SETTINGS));
     strike_weapon_catalog_default(&weapons);
     memset(&network_events, 0, sizeof(network_events));
     if (argc >= 2 && (strcmp(argv[1], "--host") == 0 || strcmp(argv[1], "--join") == 0)) {
@@ -526,12 +537,7 @@ int main(int argc, char **argv)
     input_backend.mouse_wheel = ray_mouse_wheel;
     input_backend.set_cursor_captured = ray_set_cursor_captured;
 
-#if defined(__linux__)
-    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) {
-        TraceLog(LOG_WARNING,"No desktop display available. Run Strike Lite in a desktop session.");
-        return 1;
-    }
-#endif
+
     SetConfigFlags((settings.msaa?FLAG_MSAA_4X_HINT:0) | (settings.vsync ? FLAG_VSYNC_HINT : 0));
     InitWindow(settings.res_w > 0 ? settings.res_w : APP_DEFAULT_WIDTH,
                settings.res_h > 0 ? settings.res_h : APP_DEFAULT_HEIGHT, APP_TITLE);
@@ -563,7 +569,7 @@ int main(int argc, char **argv)
     TraceLog(LOG_INFO, "Offline: ./strike_lite | Host: ./strike_lite --host [port] | Join: ./strike_lite --join host:port");
     sl_ui_init(&ui,&game);
     ui.network=network_enabled;
-    strike_rating_load(&game.rating,"rating.cfg");
+    strike_rating_load(&game.rating,sl_profile_path(SL_RATING));
     game.rating.active=argc>1 && !strcmp(argv[1],"--ranked");
     if(game.rating.active && game.rating.invalid)
         TraceLog(LOG_ERROR,"Cannot read rating.cfg");
@@ -615,7 +621,7 @@ int main(int argc, char **argv)
             if(game.rating.active && !game.rating.settled){
                 const strike_match_session *m=&game.runtime.match;
                 float score=m->match_winner<0?.5f:m->match_winner==(int)m->player_team?1.f:0.f;
-                if(!strike_rating_finish(&game.rating,"rating.cfg",score))
+                if(!strike_rating_finish(&game.rating,sl_profile_path(SL_RATING),score))
                     TraceLog(LOG_ERROR,"Cannot save rating.cfg");
             }
         }
@@ -777,7 +783,8 @@ int main(int argc, char **argv)
     UnloadShader(hand);
     UnloadFont(ui.font);
     if(direct){game.settings.map=saved_map;game.settings.side=saved_side;}
-    (void)strike_settings_save(&game.settings, "settings.cfg");
+    if(!strike_settings_save(&game.settings, sl_profile_path(SL_SETTINGS)))
+        fprintf(stderr,"Не удалось сохранить %s\n",sl_profile_path(SL_SETTINGS));
     strike_game_loop_destroy(&game);
     strike_raylib_audio_destroy(&audio);
     if (network_enabled) strike_net_close(&network);

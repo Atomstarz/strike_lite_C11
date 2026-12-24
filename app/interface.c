@@ -1,4 +1,5 @@
 #include "interface.h"
+#include "Engine/profile.h"
 #include "rlgl.h"
 #include <math.h>
 #include <stdio.h>
@@ -65,7 +66,7 @@ void sl_ui_init(sl_ui *ui,strike_game_loop *game)
     glyph[n++]=1025;glyph[n++]=1105;
     ui->font=LoadFontEx("assets/fonts/DejaVuSans-Bold.ttf",48,glyph,n);
     SetTextureFilter(ui->font.texture,TEXTURE_FILTER_BILINEAR);
-    sl_inventory_load(&ui->bag,&game->runtime.weapons,"inventory.cfg");
+    sl_inventory_load(&ui->bag,&game->runtime.weapons,sl_profile_path(SL_INVENTORY));
     game->runtime.preferred_knife=ui->bag.knife+1;
     if(game->settings.map<0 || game->settings.map>=STRIKE_MAP_RANGE)game->settings.map=0;
 }
@@ -187,7 +188,7 @@ static void bindings(canvas *c,strike_game_loop *g)
         strike_settings next=g->settings;
         memcpy(next.keys,u->draft,sizeof next.keys);
         next.wheel_cycle=u->cycle;
-        if(strike_settings_save(&next,"settings.cfg")){
+        if(strike_settings_save(&next,sl_profile_path(SL_SETTINGS))){
             g->settings=next;
             strike_input_set_bindings(&g->input,next.keys);
             g->input.wheel_cycle=next.wheel_cycle;
@@ -283,7 +284,7 @@ static void options(canvas *c,strike_game_loop *g)
         label(c,675,468,18,muted,"Изменения вступят в силу в новом матче");
     }
     if(button(c,155,564,275,54,"Сохранить и выйти",true)){
-        if(strike_settings_save(s,"settings.cfg"))u->page=0;
+        if(strike_settings_save(s,sl_profile_path(SL_SETTINGS)))u->page=0;
         else notice(u,"Не удалось сохранить настройки");
     }
 }
@@ -316,7 +317,7 @@ static void inventory(canvas *c,strike_game_loop *g)
     }
     if(def->melee)label(c,75,533,16,muted,"Наклейки доступны на огнестрельном оружии");
     if(button(c,72,596,340,55,"Сохранить комплект",true)){
-        if(sl_inventory_save(&u->bag,weapons,"inventory.cfg")){
+        if(sl_inventory_save(&u->bag,weapons,sl_profile_path(SL_INVENTORY))){
             notice(u,"Комплект сохранён");
             if(g->state==STRIKE_GAME_LOOP_PAUSED && u->bag.knife>=0){
                 int old=g->runtime.player.current;
