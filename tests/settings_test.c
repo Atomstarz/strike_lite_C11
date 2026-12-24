@@ -40,6 +40,9 @@ static void test_round_trip(void)
     saved.difficulty = 2;
     saved.enemy_bots = 3;
     saved.rule_core_hp = 1337;
+    saved.wheel_cycle=false;
+    saved.keys[STRIKE_ACT_FIRE]='X';
+    saved.keys[STRIKE_ACT_NEXT]=STRIKE_MOUSE_WHEEL_DOWN;
     saved.keys[STRIKE_ACT_FORWARD] = 265;
     (void)snprintf(saved.mp_addr, sizeof(saved.mp_addr), "%s", "10.20.30.40:27015");
     saved.mp_port = 28015;
@@ -56,6 +59,7 @@ static void test_round_trip(void)
     assert(loaded.cross_gap == -2 && loaded.difficulty == 2);
     assert(loaded.enemy_bots == 3 && loaded.rule_core_hp == 1337);
     assert(loaded.keys[STRIKE_ACT_FORWARD] == 265);
+    assert(!loaded.wheel_cycle && !memcmp(saved.keys,loaded.keys,sizeof saved.keys));
     assert(strcmp(loaded.mp_addr, "10.20.30.40:27015") == 0);
     assert(loaded.mp_port == 28015);
     (void)remove(path);
@@ -83,6 +87,8 @@ static void test_clamping(void)
     assert(loaded.cross_size == 20 && loaded.cross_thick == 1 && loaded.cross_gap == -4);
     assert(loaded.enemy_bots == 5 && loaded.rule_core_hp == 100 && loaded.mp_port == 1024);
     assert(loaded.keys[STRIKE_ACT_FORWARD] == 777);
+    assert(loaded.wheel_cycle && loaded.keys[STRIKE_ACT_FIRE]==STRIKE_MOUSE_BUTTON_BASE);
+    assert(loaded.keys[STRIKE_ACT_PRIMARY]=='1');
     (void)remove(path);
 }
 

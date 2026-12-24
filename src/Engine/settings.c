@@ -9,10 +9,12 @@
 
 static const char *const k_key_ids[STRIKE_ACTION_COUNT] = {
     "key_forward", "key_back", "key_left", "key_right", "key_jump", "key_crouch",
-    "key_quiet", "key_reload", "key_use", "key_buy", "key_inspect"
+    "key_quiet", "key_reload", "key_use", "key_buy", "key_inspect",
+    "key_fire", "key_aim", "key_next", "key_primary", "key_secondary", "key_melee"
 };
 static const int k_default_keys[STRIKE_ACTION_COUNT] = {
-    87, 83, 65, 68, 32, 341, 340, 82, 69, 66, 70
+    87, 83, 65, 68, 32, 341, 340, 82, 69, 66, 70,
+    STRIKE_MOUSE_BUTTON_BASE, STRIKE_MOUSE_BUTTON_BASE+1, 81, 49, 50, 51
 };
 
 static char *trim(char *text)
@@ -68,6 +70,7 @@ void strike_settings_default(strike_settings *s)
     if (s == NULL) return;
     memset(s, 0, sizeof(*s));
     s->sensitivity = 2.0f; s->zoom_sens = 1.0f;
+    s->wheel_cycle = true;
     memcpy(s->keys, k_default_keys, sizeof(k_default_keys));
     s->res_w = 1280; s->res_h = 720; s->display_mode = 0;
     s->fov = 75.0f; s->max_fps = 144; s->show_fps = true;
@@ -127,7 +130,8 @@ const char *strike_settings_action_name(int action)
 {
     static const char *const names[STRIKE_ACTION_COUNT] = {
         "Forward", "Back", "Left", "Right", "Jump", "Crouch", "Walk (quiet)",
-        "Reload", "Use / Plant / Defuse", "Buy menu", "Inspect weapon"
+        "Reload", "Use / Plant / Defuse", "Buy menu", "Inspect weapon",
+        "Fire", "Aim", "Next weapon", "Primary", "Secondary", "Melee"
     };
     return action >= 0 && action < STRIKE_ACTION_COUNT ? names[action] : "Unknown";
 }
@@ -141,6 +145,7 @@ static void apply_setting(strike_settings *s, const char *key, const char *value
     FLOAT_FIELD("sensitivity", sensitivity)
     FLOAT_FIELD("zoom_sens", zoom_sens)
     BOOL_FIELD("invert_y", invert_y)
+    BOOL_FIELD("wheel_cycle", wheel_cycle)
     BOOL_FIELD("toggle_aim", toggle_aim)
     BOOL_FIELD("toggle_crouch", toggle_crouch)
     INT_FIELD("res_w", res_w)
@@ -268,7 +273,7 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
         s.rule_round_time, s.rule_freeze, s.rule_start_money, s.rule_reward_pct,
         s.rule_bomb_time, s.rule_plant_time, s.rule_defuse_time, s.rule_capture_time, s.rule_core_hp,
         s.mp_addr, s.mp_port);
-    (void)fprintf(file, "keys_v=3\n");
+    (void)fprintf(file, "keys_v=4\nwheel_cycle=%d\n", s.wheel_cycle);
     for (i = 0; i < STRIKE_ACTION_COUNT; ++i)
         (void)fprintf(file, "%s=%d\n", k_key_ids[i], s.keys[i]);
     if (ferror(file)) { (void)fclose(file); return false; }

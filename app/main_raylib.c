@@ -63,6 +63,17 @@ static void ray_set_cursor_captured(void *context, bool captured)
     else EnableCursor();
 }
 
+static int binding_event(void)
+{
+    if(IsKeyPressed(KEY_ESCAPE))return KEY_ESCAPE;
+    for(int key=KEY_SPACE;key<=KEY_KB_MENU;key++)
+        if(IsKeyPressed(key))return key;
+    for(int b=0;b<=MOUSE_BUTTON_BACK;b++)
+        if(IsMouseButtonPressed(b))return STRIKE_MOUSE_BUTTON_BASE+b;
+    float wheel=GetMouseWheelMove();
+    return wheel>0 ? STRIKE_MOUSE_WHEEL_UP : wheel<0 ? STRIKE_MOUSE_WHEEL_DOWN : 0;
+}
+
 static Vector3 to_vector3(mv_vec3 value)
 {
     Vector3 result = {value.x, value.y, value.z};
@@ -200,13 +211,15 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     const int defend_score = runtime->match.score_defend;
     const int timer = (int)ceilf(runtime->match.phase == STRIKE_MATCH_FREEZE ?
         runtime->match.phase_time : runtime->match.round_time);
-    char line[256];
+    char line[256],buy[32],use[32],quiet[32],duck[32];
+    const int *keys=game->settings.keys;
 
     DrawRectangle(0, 0, width, 54, (Color){7, 10, 15, 190});
     (void)snprintf(line, sizeof(line), "STRIKE LITE   %s   %d : %d   ROUND %d",
         phase_name(runtime->match.phase), attack_score, defend_score, runtime->match.round_no);
     if(runtime->level.map_id==STRIKE_MAP_RANGE){
-        DrawText(TextFormat("RANGE    B   LOADOUT      SHOTS  %lu      HITS  %lu      HS  %lu     %.0f%%",
+        DrawText(TextFormat("RANGE    %s   LOADOUT      SHOTS  %lu      HITS  %lu      HS  %lu     %.0f%%",
+            strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy),
             game->combat.shots_fired,game->combat.hits,game->combat.headshots,
             game->combat.shots_fired?100.*(double)game->combat.hits/(double)game->combat.shots_fired:0.),22,16,19,RAYWHITE);
     }else{
@@ -237,7 +250,11 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     }
 
     if (game->settings.show_hints && runtime->match.phase == STRIKE_MATCH_FREEZE && player->hp > 0.0f)
-        DrawText("B: BUY   E: USE / PLANT / DEFUSE   SHIFT: WALK   CTRL: CROUCH   ESC: PAUSE",
+        DrawText(TextFormat("%s: BUY   %s: USE / PLANT / DEFUSE   %s: WALK   %s: CROUCH   ESC: PAUSE",
+            strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy),
+            strike_input_key_name(keys[STRIKE_ACT_USE],use,sizeof use),
+            strike_input_key_name(keys[STRIKE_ACT_QUIET],quiet,sizeof quiet),
+            strike_input_key_name(keys[STRIKE_ACT_CROUCH],duck,sizeof duck)),
                  22, 102, 16, (Color){226, 230, 220, 240});
     if (!strike_player_alive(player))
         DrawText("YOU ARE DOWN — WAIT FOR THE ROUND TO END", width / 2 - 220, height / 2 + 45,
@@ -365,7 +382,13 @@ int main(int argc, char **argv)
         strike_net_state local_network_state;
         const strike_net_state *remote_network_state = NULL;
         ui.message_time-=dt;
-        if(ui.page && IsKeyPressed(KEY_ESCAPE))ui.page=0;
+        bool consumed=false;
+        if(ui.page==3){
+            if(IsKeyPressed(KEY_ESCAPE) || (ui.listen>=0 && ui.conflict<0)){
+                sl_bind_event(&ui,binding_event());
+                consumed=true;
+            }
+        }else if(ui.page && IsKeyPressed(KEY_ESCAPE))ui.page=0;
         else if(game.state!=STRIKE_GAME_LOOP_MENU && !ui.page)strike_game_loop_update(&game, dt);
         if(game.state==STRIKE_GAME_LOOP_MATCH_OVER)strike_input_set_captured(&game.input,false);
         if (network_enabled) {
@@ -418,9 +441,9 @@ int main(int argc, char **argv)
             }
         }
 
-        if (IsKeyPressed(KEY_F3)) game.settings.show_fps=!game.settings.show_fps;
-        if (game.state==STRIKE_GAME_LOOP_PAUSED && IsKeyPressed(KEY_Q)) running=false;
-        if (game.state==STRIKE_GAME_LOOP_MATCH_OVER && IsKeyPressed(KEY_R))
+        if (!consumed && ui.page!=3 && IsKeyPressed(KEY_F3)) game.settings.show_fps=!game.settings.show_fps;
+        if (!ui.page && game.state==STRIKE_GAME_LOOP_PAUSED && IsKeyPressed(KEY_Q)) running=false;
+        if (!ui.page && game.state==STRIKE_GAME_LOOP_MATCH_OVER && IsKeyPressed(KEY_R))
             running=strike_game_loop_start_match(&game);
         if(game.state==STRIKE_GAME_LOOP_MENU && game.runtime.level.map_id!=(strike_map_id)game.settings.map)
             if(!strike_match_runtime_load_map(&game.runtime,game.settings.map))break;
@@ -482,7 +505,7 @@ int main(int argc, char **argv)
         }
         sl_meter_draw(&meter,&game,ui.page,GetScreenWidth(),render);
         sl_ui_draw(&ui,&game,hand,GetScreenWidth(),GetScreenHeight(),GetMousePosition(),
-                   IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),(float)GetTime());
+                   !consumed && IsMouseButtonPressed(MOUSE_BUTTON_LEFT),!consumed && IsMouseButtonDown(MOUSE_BUTTON_LEFT),(float)GetTime());
         double present = GetTime();
         EndDrawing();
         sl_meter_finish(&meter,frame_start,render,present,GetTime());

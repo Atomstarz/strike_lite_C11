@@ -86,6 +86,139 @@ static void launch(canvas *c,strike_game_loop *g,bool range)
     c->ui->page=0;
     c->ui->message_time=0;
 }
+static const char *const action_ru[STRIKE_ACTION_COUNT]={
+    "Вперёд","Назад","Влево","Вправо","Прыжок","Присесть","Тихий шаг","Перезарядка",
+    "Использовать","Магазин","Осмотр","Стрельба","Прицеливание","Следующее оружие",
+    "Основное оружие","Пистолет","Нож"
+};
+
+static const char *sl_button_name(int code,char buf[32])
+{
+    switch(code){
+        case STRIKE_MOUSE_BUTTON_BASE:return "ЛКМ";
+        case STRIKE_MOUSE_BUTTON_BASE+1:return "ПКМ";
+        case STRIKE_MOUSE_BUTTON_BASE+2:return "СКМ";
+        case STRIKE_MOUSE_WHEEL_UP:return "Колесо вверх";
+        case STRIKE_MOUSE_WHEEL_DOWN:return "Колесо вниз";
+        case KEY_SPACE:return "Пробел";
+        default:return strike_input_key_name(code,buf,32);
+    }
+}
+
+static void bind_begin(sl_ui *u,const strike_settings *s)
+{
+    memcpy(u->draft,s->keys,sizeof u->draft);
+    u->cycle=s->wheel_cycle;
+    u->page=3;
+    u->listen=u->conflict=-1;
+    u->message_time=0;
+}
+
+static bool allowed(int action,int code)
+{
+    /* ЛКМ в магазине всегда должна выбирать товар. */
+    return code!=KEY_F3 && code!=KEY_ESCAPE && code!=KEY_GRAVE &&
+        !(action==STRIKE_ACT_BUY && code==STRIKE_MOUSE_BUTTON_BASE);
+}
+
+void sl_bind_event(sl_ui *u,int code)
+{
+    int a=u->listen;
+    if(u->page!=3)return;
+    if(code==KEY_ESCAPE){
+        if(a<0)u->page=1;
+        u->listen=u->conflict=-1;
+        u->message_time=0;
+        return;
+    }
+    if(a<0 || u->conflict>=0 || !code)return;
+    if(!allowed(a,code)){notice(u,"Эта клавиша зарезервирована");return;}
+    for(int i=0;i<STRIKE_ACTION_COUNT;i++){
+        if(i==a || u->draft[i]!=code)continue;
+        if(!allowed(i,u->draft[a])){notice(u,"Сначала смените ЛКМ");return;}
+        u->message_time=0;
+        u->conflict=i;
+        return;
+    }
+    u->draft[a]=code;
+    u->listen=-1;
+    u->message_time=0;
+}
+
+static void bindings(canvas *c,strike_game_loop *g)
+{
+    sl_ui *u=c->ui;
+    static const int order[]={
+        STRIKE_ACT_FORWARD,STRIKE_ACT_BACK,STRIKE_ACT_LEFT,STRIKE_ACT_RIGHT,
+        STRIKE_ACT_JUMP,STRIKE_ACT_CROUCH,STRIKE_ACT_QUIET,STRIKE_ACT_USE,STRIKE_ACT_BUY,
+        STRIKE_ACT_FIRE,STRIKE_ACT_AIM,STRIKE_ACT_RELOAD,STRIKE_ACT_INSPECT,
+        STRIKE_ACT_PRIMARY,STRIKE_ACT_SECONDARY,STRIKE_ACT_MELEE,STRIKE_ACT_NEXT
+    };
+    _Static_assert(sizeof order/sizeof *order==STRIKE_ACTION_COUNT,"bindings");
+    DrawRectangle(47,30,1186,641,ink);
+    DrawRectangle(47,30,6,66,accent);
+    label(c,80,45,33,light,"Управление");
+    label(c,680,55,17,muted,"Нажмите на клавишу и выберите новое назначение");
+    label(c,82,112,17,accent,"ДВИЖЕНИЕ И ДЕЙСТВИЯ");
+    label(c,661,112,17,accent,"ОРУЖИЕ");
+    bool click=c->click;
+    if(u->listen>=0)c->click=false;
+    for(int i=0;i<STRIKE_ACTION_COUNT;i++){
+        int a=order[i],x=i<9?82:661,y=145+45*(i%9);
+        char name[32];
+        DrawRectangle(x,y,534,40,(Color){25,38,53,255});
+        label(c,x+14,y+8,20,light,action_ru[a]);
+        if(button(c,x+310,y,224,40,sl_button_name(u->draft[a],name),u->listen==a)){
+            u->listen=a;
+            click=false;
+        }
+    }
+    if(button(c,661,505,534,40,u->cycle?"Смена оружия колесом    /    Вкл":"Смена оружия колесом    /    Выкл",u->cycle))
+        u->cycle=!u->cycle;
+    DrawLine(82,565,1195,565,field);
+    if(button(c,82,589,250,51,"Сбросить клавиши",false)){
+        strike_settings defaults;
+        strike_settings_default(&defaults);
+        bind_begin(u,&defaults);
+    }
+    if(button(c,661,589,206,51,"Отмена",false))u->page=1;
+    if(button(c,880,589,315,51,"Сохранить управление",true)){
+        strike_settings next=g->settings;
+        memcpy(next.keys,u->draft,sizeof next.keys);
+        next.wheel_cycle=u->cycle;
+        if(strike_settings_save(&next,"settings.cfg")){
+            g->settings=next;
+            strike_input_set_bindings(&g->input,next.keys);
+            g->input.wheel_cycle=next.wheel_cycle;
+            strike_input_reset_latches(&g->input);
+            u->page=1;
+            notice(u,"Управление сохранено");
+        }else notice(u,"Не удалось сохранить настройки");
+    }
+    if(u->listen<0)return;
+    DrawRectangle(0,0,1280,720,(Color){3,9,16,190});
+    DrawRectangle(317,240,646,234,ink);
+    DrawRectangle(317,240,646,4,accent);
+    label(c,351,269,29,light,action_ru[u->listen]);
+    if(u->conflict<0){
+        label(c,351,334,20,light,"Нажмите клавишу, кнопку мыши или прокрутите колесо");
+        label(c,351,411,18,muted,"Esc  /  отменить назначение");
+        return;
+    }
+    int a=u->listen,b=u->conflict;
+    char old_key[32],new_key[32];
+    label(c,351,316,19,light,TextFormat("%s   /   %s",sl_button_name(u->draft[b],new_key),action_ru[b]));
+    label(c,351,346,18,muted,TextFormat("После обмена это действие получит %s",sl_button_name(u->draft[a],old_key)));
+    c->click=click;
+    if(button(c,351,389,200,49,"Отмена",false))sl_bind_event(u,KEY_ESCAPE);
+    if(button(c,564,389,365,49,"Поменять местами",true)){
+        int old=u->draft[a];
+        u->draft[a]=u->draft[b];
+        u->draft[b]=old;
+        u->listen=u->conflict=-1;
+    }
+}
+
 static void options(canvas *c,strike_game_loop *g)
 {
     sl_ui *u=c->ui;
@@ -94,6 +227,7 @@ static void options(canvas *c,strike_game_loop *g)
     const char *names[]={"Управление и звук","Прицел","Графика","Матч"};
     for(int k=0;k<4;k++)if(button(c,132+256*k,151,247,49,names[k],u->tab==k))u->tab=k;
     if(u->tab==0){
+        if(button(c,679,544,436,52,"Назначить клавиши",true))bind_begin(u,s);
         s->sensitivity=slider(c,155,242,"Чувствительность",s->sensitivity,.1f,8,.05f);
         s->zoom_sens=slider(c,155,331,"В прицеле",s->zoom_sens,.2f,2,.05f);
         s->volume=slider(c,155,420,"Громкость",s->volume,0,1,.01f);
@@ -192,6 +326,11 @@ static void inventory(canvas *c,strike_game_loop *g)
     }
     u->angle=slider(c,493,516,"Поворот",u->angle,-65,65,1);
 }
+static bool shop_pressed(const strike_game_loop *g,int key)
+{
+    return g->settings.keys[STRIKE_ACT_BUY]!=key && IsKeyPressed(key);
+}
+
 static void buy(canvas *c,strike_game_loop *g)
 {
     sl_ui *u=c->ui;
@@ -201,9 +340,9 @@ static void buy(canvas *c,strike_game_loop *g)
     label(c,90,78,33,light,range?"Оружие для тренировки":"Закупка");
     label(c,734,83,24,accent,range?"БЕСПЛАТНО":TextFormat("$%d    /    %.1f сек.",r->player_wallet.money,(double)r->match.phase_time));
     int pick=-100,count=(int)r->weapons.count;
-    if(IsKeyPressed(KEY_DOWN))u->focus=(u->focus+1)%count;
-    if(IsKeyPressed(KEY_UP))u->focus=(u->focus+count-1)%count;
-    if(IsKeyPressed(KEY_ENTER))pick=u->focus;
+    if(shop_pressed(g,KEY_DOWN))u->focus=(u->focus+1)%count;
+    if(shop_pressed(g,KEY_UP))u->focus=(u->focus+count-1)%count;
+    if(shop_pressed(g,KEY_ENTER))pick=u->focus;
     for(int i=0;i<count && i<18;i++){
         strike_weapon_def *w=&r->weapons.items[i];
         bool unavailable=!range && (!w->price || (w->team && w->team!=(int)r->match.player_team+1));
@@ -212,10 +351,10 @@ static void buy(canvas *c,strike_game_loop *g)
         if(button(c,x,y,355,51,TextFormat("%s    %s",w->name,price),u->focus==i))pick=i;
     }
     if(!range){
-        if(button(c,90,536,355,51,"Броня    $650    H",false)||IsKeyPressed(KEY_H))pick=STRIKE_BUY_ARMOR;
-        if(button(c,462,536,355,51,"Набор КТ    $400    K",false)||IsKeyPressed(KEY_K))pick=STRIKE_BUY_DEFUSE_KIT;
+        if(button(c,90,536,355,51,"Броня    $650    H",false)||shop_pressed(g,KEY_H))pick=STRIKE_BUY_ARMOR;
+        if(button(c,462,536,355,51,"Набор КТ    $400    K",false)||shop_pressed(g,KEY_K))pick=STRIKE_BUY_DEFUSE_KIT;
     }
-    for(int k=0;k<9 && k<count;k++)if(IsKeyPressed(KEY_ONE+k))pick=k;
+    for(int k=0;k<9 && k<count;k++)if(shop_pressed(g,KEY_ONE+k))pick=k;
     if(pick!=-100){
         bool ok=strike_game_loop_try_buy(g,pick);
         if(pick>=0)u->focus=pick;
@@ -249,7 +388,8 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
     rlPushMatrix();
     rlTranslatef(offset.x,offset.y,0);
     rlScalef(scale,scale,1);
-    if(g->buy_open)buy(&c,g);
+    if(u->page==3)bindings(&c,g);
+    else if(g->buy_open)buy(&c,g);
     else{
         DrawRectangle(47,30,1186,67,ink);
         DrawRectangle(47,30,6,67,accent);

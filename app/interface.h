@@ -4,6 +4,8 @@
 #include "Game/game_loop.h"
 #include "Game/armory.h"
 typedef struct {
+    int draft[STRIKE_ACTION_COUNT],listen,conflict;
+    bool cycle;
     int page,tab,selected,focus;
     float angle;
     Font font;
@@ -12,6 +14,7 @@ typedef struct {
     char message[100];
     float message_time;
 } sl_ui;
+void sl_bind_event(sl_ui *ui,int code);
 void sl_ui_init(sl_ui *ui,strike_game_loop *game);
 void sl_ui_draw(sl_ui *ui,strike_game_loop *game,Shader hand,int width,int height,
                 Vector2 mouse,bool pressed,bool held,float time);

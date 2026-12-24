@@ -161,6 +161,33 @@ int main(void)
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
     test_range_cadence(backend);
+    /* Сохранённая раскладка должна работать и при новом запуске. */
+    memset(&fake,0,sizeof fake);
+    settings.map=STRIKE_MAP_RANGE;
+    settings.keys[STRIKE_ACT_BUY]='P';
+    settings.keys[STRIKE_ACT_FIRE]='V';
+    assert(strike_settings_save(&settings,"bindings.test"));
+    assert(strike_settings_load(&settings,"bindings.test"));
+    assert(remove("bindings.test")==0);
+    assert(strike_game_loop_init(&game,&settings,NULL,NULL,&backend,42,NULL,NULL));
+    assert(strike_game_loop_start_match(&game));
+    fake.pressed['P']=true;
+    strike_game_loop_update(&game,1.f/60);
+    assert(game.buy_open && strike_game_loop_try_buy(&game,0));
+    fake.down['V']=true;
+    strike_game_loop_update(&game,1.f/60);
+    fake.pressed['P']=false;
+    assert(!game.buy_open && fake.captured);
+    for(int k=0;k<60;k++)strike_game_loop_update(&game,1.f/60);
+    assert(!game.combat.shots_fired);
+    fake.down['V']=false;
+    fake.mouse_down[0]=true;
+    strike_game_loop_update(&game,1.f/60);
+    assert(!game.combat.shots_fired);
+    fake.down['V']=true;
+    strike_game_loop_update(&game,1.f/60);
+    assert(game.combat.shots_fired==1);
+    strike_game_loop_destroy(&game);
     puts("game_loop_test: all checks passed");
     return 0;
 }

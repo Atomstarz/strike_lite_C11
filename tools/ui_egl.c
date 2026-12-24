@@ -40,8 +40,11 @@ int main(int argc,char **argv){
  sl_ui_init(&u,&game);
  assert(u.font.glyphCount>150);
  const int clicks[][2]={{0,0},{870,60},{440,277},{516,178},{712,175},{198,410},{355,410},{521,410},{779,380},{700,60},{0,0},{140,270},
-    {0,0},{470,60},{336,381},{247,570},{0,0},{565,162},{0,0}};
- for(int i=0;i<19;i++){
+    {0,0},{470,60},{336,381},{247,570},{0,0},{565,162},{0,0},
+    {870,60},{740,568},{0,0},{450,160},{0,0},{720,410},{450,340},{720,525},
+    {1000,605},{730,568},{190,604},{705,605}};
+ for(int i=0;i<31;i++){
+    if(i==19){strike_game_loop_set_paused(&game,true);u.tab=0;}
     rlClearColor(139,186,215,255);rlClearScreenBuffers();
     rlEnableDepthTest();
     rlMatrixMode(RL_MODELVIEW);
@@ -70,6 +73,28 @@ int main(int argc,char **argv){
     if(i==12)assert(u.page==2);
     if(i==15)assert(game.buy_open && game.runtime.level.map_id==STRIKE_MAP_RANGE);
     if(i==17)assert(!game.buy_open && game.runtime.player.current==6);
+    if(i==21)assert(u.page==3 && u.listen==-1);
+    if(i==22){
+        assert(u.listen==STRIKE_ACT_FORWARD);
+        sl_bind_event(&u,KEY_F3);
+        assert(u.listen==STRIKE_ACT_FORWARD);
+        sl_bind_event(&u,KEY_S);
+        assert(u.conflict==STRIKE_ACT_BACK);
+    }
+    if(i==24)assert(u.draft[0]==KEY_S && u.draft[1]==KEY_W);
+    if(i==25){
+        assert(u.listen==STRIKE_ACT_JUMP);
+        sl_bind_event(&u,STRIKE_MOUSE_WHEEL_UP);
+    }
+    if(i==27){
+        strike_settings saved;
+        assert(strike_settings_load(&saved,"settings.cfg"));
+        assert(saved.keys[STRIKE_ACT_FORWARD]==KEY_S && !saved.wheel_cycle);
+        assert(game.input.bindings[STRIKE_ACT_JUMP]==STRIKE_MOUSE_WHEEL_UP);
+        assert(!game.input.wheel_cycle && u.page==1);
+    }
+    if(i==29)assert(u.draft[0]==KEY_W && u.cycle);
+    if(i==30)assert(u.page==1 && game.settings.keys[0]==KEY_S);
     static unsigned char pixels[H][W*3];
     glReadPixels(0,0,W,H,0x1907,0x1401,pixels);
     char name[64];sprintf(name,"build/ui%02d.ppm",i);
