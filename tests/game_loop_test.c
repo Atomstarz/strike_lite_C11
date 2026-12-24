@@ -1,5 +1,7 @@
 #include "Game/game_loop.h"
 
+#include "Game/armory.h"
+#include <math.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +23,52 @@ static bool mouse_down_cb(void *ctx, int button) { fake_input *f = ctx; return b
 static bool mouse_pressed_cb(void *ctx, int button) { fake_input *f = ctx; return button >= 0 && button < 2 && f->mouse_pressed[button]; }
 static void mouse_delta_cb(void *ctx, float *x, float *y) { fake_input *f = ctx; *x = f->dx; *y = f->dy; }
 static void cursor_cb(void *ctx, bool captured) { ((fake_input *)ctx)->captured = captured; }
+
+static void test_range_cadence(strike_input_backend backend)
+{
+    strike_weapon_catalog list;
+    strike_weapon_catalog_default(&list);
+    sl_expand(&list);
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=STRIKE_MAP_RANGE;
+    fake_input input={0};
+    backend.context=&input;
+    const int fps[]={30,60,120,144,240};
+    int cases=0;
+    for(size_t id=0;id<list.count;id++){
+        const strike_weapon_def *def=&list.items[id];
+        if(!def->automatic || def->melee)continue;
+        for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
+            strike_game_loop g;
+            assert(strike_game_loop_init(&g,&s,&list,NULL,&backend,42,NULL,NULL));
+            assert(strike_game_loop_start_match(&g));
+            strike_game_loop_set_buy_open(&g,true);
+            assert(strike_game_loop_try_buy(&g,(int)id));
+            strike_game_loop_set_buy_open(&g,false);
+            float dt=1.f/(float)fps[k];
+            input.mouse_down[0]=false;
+            for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+            input.mouse_down[0]=true;
+            int first=-1,last=-1;
+            for(int i=0;i<fps[k]*4 && g.combat.shots_fired<20;i++){
+                unsigned long before=g.combat.shots_fired;
+                strike_game_loop_update(&g,dt);
+                if(g.combat.shots_fired!=before){
+                    if(first<0)first=i;
+                    last=i;
+                }
+            }
+            assert(first==0 && g.combat.shots_fired==20);
+            assert(strike_player_weapon(&g.runtime.player)->mag==def->mag_size-20);
+            assert(fabsf((float)(last-first)*dt-19*def->interval)<=dt+.00001f);
+            ++cases;
+            strike_game_loop_destroy(&g);
+        }
+    }
+    assert(cases>=25);
+    printf("Тир — %d проверок темпа автоматического огня\n",cases);
+}
 
 int main(void)
 {
@@ -112,6 +160,7 @@ int main(void)
     assert(game.runtime.enemies[0].hp>0 && game.runtime.player.hp==100);
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
+    test_range_cadence(backend);
     puts("game_loop_test: all checks passed");
     return 0;
 }

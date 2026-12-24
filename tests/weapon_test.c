@@ -32,8 +32,8 @@ static void test_default_catalog(void)
     assert(ak->mag_size == 30 && ak->reserve == 90);
     assert(fabsf(ak->damage - 36.0f) < 1.0e-5f);
     assert(fabsf(ak->max_speed - 215.0f) < 1.0e-5f);
-    const int fps[]={30,60,144,240};
-    for(int id=0;id<2;id++)for(int k=0;k<4;k++){
+    const int fps[]={30,60,120,144,240};
+    for(int id=0;id<2;id++)for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
         strike_weapon w;
         strike_weapon_init(&w,&catalog.items[id],5);
         float dt=1.f/(float)fps[k];

@@ -10,8 +10,10 @@ extern E eglGetDisplay(E),eglCreateContext(E,E,E,int*),eglCreatePbufferSurface(E
 extern int eglInitialize(E,int*,int*),eglBindAPI(int),eglChooseConfig(E,int*,E*,int,int*),eglMakeCurrent(E,E,E,E);
 extern void glReadPixels(int,int,int,int,int,int,void*);
 extern int glGetError(void);
+#ifndef W
 #define W 960
-#define H 540
+#define H 600
+#endif
 int main(int argc,char **argv){
  (void)argc;(void)argv;
  E d=eglGetDisplay(NULL),cfg;
@@ -54,7 +56,8 @@ int main(int argc,char **argv){
     rlDisableDepthTest();
     rlSetMatrixProjection(MatrixOrtho(0,W,H,0,0,1));
     rlSetMatrixModelview(MatrixIdentity());
-    Vector2 mouse={(float)clicks[i][0]*.75f,(float)clicks[i][1]*.75f};
+    float scale=(float)W/1280;
+    Vector2 mouse={(float)clicks[i][0]*scale,(float)clicks[i][1]*scale+((float)H-720*scale)/2};
     sl_ui_draw(&u,&game,weapon,W,H,mouse,mouse.x>0,mouse.x>0,1);
     rlDrawRenderBatchActive();
     assert(glGetError()==0);
