@@ -160,6 +160,16 @@ void strike_draw_level(const strike_level *level,Shader shader)
             }
         }
     }
+    const strike_ladder a=level->ladder;
+    if(a.top>0){
+        for(int side=-1;side<=1;side+=2){
+            float x=a.x+.52f*(float)side;
+            DrawCube((Vector3){x,a.top*.5f,a.z+.07f},.09f,a.top,.14f,(Color){43,51,58,255});
+            DrawCube((Vector3){x,a.top*.5f,a.z+.15f},.055f,a.top,.025f,(Color){236,119,35,255});
+        }
+        for(float y=a.top-.09f;y>.1f;y-=.28f)
+            DrawCube((Vector3){a.x,y,a.z+.1f},1.04f,.055f,.095f,(Color){255,195,65,255});
+    }
     EndShaderMode();
     rlDrawRenderBatchActive();
     rlEnableColorBlend();

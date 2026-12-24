@@ -50,15 +50,69 @@ static void route(int map,float x,float start,float height,int fps)
     }
     strike_game_loop_destroy(&g);
 }
+static bool pressed(void *ctx,int key){return key==32 && down(ctx,key);}
+static void ladder(int map,int fps)
+{
+    bool keys[512]={0};
+    strike_input_backend b={.context=keys,.key_down=down,.key_pressed=pressed};
+    strike_game_loop g;
+    strike_settings s;
+    strike_settings_default(&s);
+    s.map=map;
+    s.keys[STRIKE_ACT_USE]='J';
+    assert(strike_game_loop_init(&g,&s,NULL,NULL,&b,42,NULL,NULL));
+    assert(strike_game_loop_start_match(&g));
+    strike_player *p=&g.runtime.player;
+    strike_ladder l=g.runtime.level.ladder;
+    assert(l.top>0);
+    strike_player_reset(p,(mv_vec3){l.x,0,l.z+.55f});
+    p->yaw=0;
+    p->frozen=false;
+    float dt=1.f/(float)fps;
+    keys['W']=keys['E']=true;
+    for(int i=0;i<fps/5;i++)strike_game_loop_update(&g,dt);
+    assert(p->pos.y==0);
+    keys['E']=false;
+    keys['J']=true;
+    for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
+    float h=p->pos.y;
+    assert(h>.65f && h<1);
+    keys['W']=false;
+    for(int i=0;i<fps/4;i++)strike_game_loop_update(&g,dt);
+    assert(fabsf(p->pos.y-h)<.001f);
+    keys['W']=true;
+    for(int i=0;i<fps*3 && p->pos.z>l.z-.15f;i++)strike_game_loop_update(&g,dt);
+    assert(p->on_ground && fabsf(p->pos.y-l.top)<.001f && p->pos.z<l.z);
+    keys['W']=false;
+    keys['S']=true;
+    for(int i=0;i<fps*3 && p->pos.y>.001f;i++)strike_game_loop_update(&g,dt);
+    assert(p->pos.y<.001f && p->pos.z>l.z+.39f);
+    keys['S']=false;
+    keys['W']=true;
+    for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
+    keys['J']=keys['W']=false;
+    for(int i=0;i<fps/2;i++)strike_game_loop_update(&g,dt);
+    assert(p->on_ground && p->pos.y<.001f);
+    keys['J']=keys['W']=true;
+    for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
+    keys['W']=false;
+    keys[32]=true;
+    for(int i=0;i<fps/15;i++)strike_game_loop_update(&g,dt);
+    assert(p->vel.z>1 && p->vel.y>0 && g.ladder_blocked);
+    strike_game_loop_destroy(&g);
+}
 int main(void)
 {
     wedge();
     int fps[]={30,60,120,144,240};
     for(size_t i=0;i<5;i++){
+        ladder(STRIKE_MAP_RANGE,fps[i]);
+        ladder(STRIKE_MAP_RELAY,fps[i]);
         route(STRIKE_MAP_RANGE,10,23.5f,2.4f,fps[i]);
         route(STRIKE_MAP_RANGE,7,23.5f,2.4f,fps[i]);
         route(STRIKE_MAP_RELAY,-4,19,3.6f,fps[i]);
         route(STRIKE_MAP_RELAY,-8,18,3.6f,fps[i]);
     }
+    puts("Лестницы — 10 проверок хвата, подъёма, спуска, отпускания и отскока");
     puts("Пандусы и ступени — 20 маршрутов туда и обратно");
 }

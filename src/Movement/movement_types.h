@@ -14,6 +14,8 @@ typedef struct mv_input_state {
     bool jump_held, jump_pressed, jump_throw_pressed;
     bool crouch_held, walk_held;
     bool attack1_held, attack2_held;
+    bool climbing;
+    mv_vec3 climb_velocity;
 } mv_input_state;
 
 typedef struct mv_hull {

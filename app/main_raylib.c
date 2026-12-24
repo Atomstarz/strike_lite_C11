@@ -210,6 +210,7 @@ static void range_feedback(const strike_game_loop *game,Font font)
     const strike_player *p=&game->runtime.player;
     const strike_weapon *w=strike_player_weapon_const(p);
     if(!w || w->def.melee || p->scoped || !game->settings.show_hints)return;
+    if(strike_game_loop_near_ladder(game) && strike_game_loop_input(game)->use_held)return;
     const strike_range_feedback *f=&game->practice;
     mv_weapon_speed spec=strike_weapon_movement_speed(&w->def);
     bool steady=mv_system_is_accurate(&p->movement,&p->movement_state,&spec,p->scoped);
@@ -541,6 +542,19 @@ int main(int argc, char **argv)
         if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open &&
            (game.runtime.match.phase==STRIKE_MATCH_LIVE || game.runtime.match.phase==STRIKE_MATCH_FREEZE)){
             if(game.runtime.level.map_id==STRIKE_MAP_RANGE)range_feedback(&game,ui.font);
+            if(game.settings.show_hints && strike_game_loop_near_ladder(&game)){
+                char a[32],b[32],c[32],d[32];
+                const int *keys=game.settings.keys;
+                const char *msg=TextFormat("Удерживай [%s]    [%s] вверх    [%s] вниз    [%s] отскок",
+                    strike_input_key_name(keys[STRIKE_ACT_USE],a,sizeof a),
+                    strike_input_key_name(keys[STRIKE_ACT_FORWARD],b,sizeof b),
+                    strike_input_key_name(keys[STRIKE_ACT_BACK],c,sizeof c),
+                    strike_input_key_name(keys[STRIKE_ACT_JUMP],d,sizeof d));
+                int w=(int)MeasureTextEx(ui.font,msg,18,.5f).x+32;
+                int x=(GetScreenWidth()-w)/2,y=GetScreenHeight()/2+116;
+                DrawRectangle(x,y,w,40,(Color){8,16,24,226});
+                DrawTextEx(ui.font,msg,(Vector2){(float)x+16,(float)y+10},18,.5f,RAYWHITE);
+            }
             int at=strike_near_drop(&game.runtime);
             if(at>=0){
                 const strike_drop *d=&game.runtime.drops[at];

@@ -117,6 +117,23 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
     stand.height = c->stand_height;
     duck.height = c->duck_height;
     ++state->tick;
+    if(input->climbing){
+        state->jump_buffer=state->land_ticks=state->ground_ticks=state->air_ticks=0;
+        state->air_lift=state->land_pending=false;
+        mv_vec3 velocity=input->climb_velocity;
+        if(input->jump_pressed){
+            velocity.y=c->jump_impulse;
+            ev.jumped=true;
+            state->jump_cooldown=ticks_from_seconds(c->jump_spam_penalty,dt);
+        }
+        result=world->move_character(world->context,state->pos,velocity,dt,
+                                     state->ducked ? duck : stand,MV_MOVE_NONE);
+        state->pos=result.pos;
+        state->on_ground=result.on_ground;
+        /* При отпускании хвата не переносим скорость подъёма в прыжок. */
+        state->vel=ev.jumped ? result.vel : mv_vec3_make(0,0,0);
+        return ev;
+    }
 
     /* 1. Crouch handling. */
     if (state->on_ground) {

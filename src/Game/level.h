@@ -68,7 +68,11 @@ typedef enum strike_map_id {
     STRIKE_MAP_FOUNDRY = 4, STRIKE_MAP_FREIGHT, STRIKE_MAP_BASTION, STRIKE_MAP_RELAY, STRIKE_MAP_RANGE
 } strike_map_id;
 
+/* Лестница на грани, обращённой к +Z. Нулевая высота отключает её. */
+typedef struct strike_ladder { float x,z,top; } strike_ladder;
+
 typedef struct strike_level {
+    strike_ladder ladder;
     strike_level_box *boxes;
     size_t box_count;
     size_t box_capacity;

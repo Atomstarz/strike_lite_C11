@@ -312,6 +312,7 @@ mv_events strike_player_tick(strike_player *player, const mv_input_state *input,
     if (player == NULL || input == NULL || world == NULL) return events;
     filtered = *input;
     if (!strike_player_alive(player) || player->frozen) {
+        filtered.climbing = false;
         filtered.forward = false;
         filtered.back = false;
         filtered.left = false;

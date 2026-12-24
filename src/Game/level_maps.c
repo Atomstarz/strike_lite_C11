@@ -329,6 +329,7 @@ static void arena(strike_level *l,int id)
         box_y(l,-16,5,19,16,5.3f,31,m,zinc);
         platform(l,6,14,14,17,2.4f,m,steel);
         stairs_z(l,6,8.5f,21.5f,-1,6,c,slate);
+        l->ladder=(strike_ladder){13,17,2.4f};
         if(!strike_level_add_ramp(l,9,11.5f,17,22.5f,2.4f,m,zinc))l->build_failed=true;
         return;
     }
@@ -375,6 +376,8 @@ static void arena(strike_level *l,int id)
     }else if(plant){
         box_y(l,-11,3.2f,6,11,3.6f,10,m,steel);
         stairs_z(l,-10,-6,16.75f,-1,9,c,slate);
+        box_y(l,3.35f,0,9.86f,4.65f,3.2f,10,m,steel);
+        l->ladder=(strike_ladder){4,10,3.6f};
         if(!strike_level_add_ramp(l,-5.5f,-2.5f,10,17.5f,3.6f,m,zinc))l->build_failed=true;
         stairs_z(l,6,10,-.75f,1,9,c,slate);
         box(l,2,16,5,3,2,m,ochre);
