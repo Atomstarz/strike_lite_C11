@@ -420,6 +420,11 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         DrawText(line, width / 2 - 32, 68, 24, (Color){245, 220, 165, 255});
     }
 
+    int kill_y=height-(boxes && strike_player_alive(player)?142:109);
+    DrawRectangle(18,kill_y,310,31,(Color){7,10,15,222});
+    DrawRectangle(18,kill_y,4,31,(Color){244,183,68,255});
+    DrawText(TextFormat("KILLS   ROUND %d    MATCH %d",runtime->round_kills,runtime->kills),
+             30,kill_y+7,17,RAYWHITE);
     if(boxes && !strike_player_alive(player)){
         const strike_enemy *ally=follow_ally(runtime);
         DrawRectangle(width/2-170,height-64,340,44,(Color){7,10,15,222});
@@ -430,8 +435,8 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     DrawRectangle(18, height - 76, 310, 58, (Color){7, 10, 15, 200});
     (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d", (int)fmaxf(player->hp, 0.0f), (int)player->armor);
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
-    (void)snprintf(line, sizeof(line), "$%d   KILLS %d", money, runtime->kills);
-    if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"KILLS %d    HITS %lu / %lu",runtime->kills,game->combat.hits,game->combat.shots_fired);
+    (void)snprintf(line, sizeof(line), "$%d", money);
+    if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"HITS %lu / %lu",game->combat.hits,game->combat.shots_fired);
     DrawText(line, 30, height - 39, 18, (Color){235, 194, 100, 255});
 
     if (weapon != NULL) {

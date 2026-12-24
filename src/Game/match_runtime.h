@@ -74,13 +74,16 @@ typedef struct strike_match_runtime {
     float training_time, respawn[5];
     strike_drop drops[STRIKE_DROP_CAP];
     int bot_shots[STRIKE_MATCH_MAX_BOTS];
-    int kills;
+    int kills,round_kills;
+    int refund[STRIKE_PLAYER_MAX_WEAPONS]; /* Цена только своей покупки текущего раунда. */
     bool box_economy, compact;
     int box_loadout[3]; /* индекс оружия + 1 для каждого слота */
     strike_runtime_event_fn event_callback;
     void *event_context;
 } strike_match_runtime;
 
+bool strike_match_runtime_sell(strike_match_runtime *runtime,int item);
+int strike_refund_price(const strike_match_runtime *runtime,int item);
 bool strike_drop_weapon(strike_match_runtime *runtime,bool death);
 void strike_drop_bot(strike_match_runtime *runtime,size_t index);
 int strike_near_drop(const strike_match_runtime *runtime);

@@ -25,8 +25,10 @@ static int free_index(const strike_match_runtime *r)
     return -1;
 }
 
-static void detach(strike_player *p,int id)
+static void detach(strike_match_runtime *r,int id)
 {
+    strike_player *p=&r->player;
+    r->refund[id]=0;
     strike_weapon *w=&p->weapons[id];
     strike_weapon_cancel_reload(w);
     strike_weapon_cancel_inspect(w);
@@ -50,7 +52,7 @@ bool strike_drop_weapon(strike_match_runtime *r,bool death)
     if(w->def.melee)return false;
     r->drops[at]=(strike_drop){true,id,w->mag,w->reserve,
         landing(&r->level,p->pos,p->yaw,death?0:1.35f),p->yaw};
-    detach(p,id);
+    detach(r,id);
     if(p->current==id){
         p->scoped=false;
         strike_player_next_owned(p);
@@ -110,9 +112,10 @@ bool strike_pickup_weapon(strike_match_runtime *r)
         strike_weapon *old=&p->weapons[j];
         if(!p->owned[j] || old->def.slot!=w->def.slot)continue;
         r->drops[at]=(strike_drop){true,(int)j,old->mag,old->reserve,item.pos,item.yaw};
-        detach(p,(int)j);
+        detach(r,(int)j);
         break;
     }
+    r->refund[id]=0;
     p->owned[id]=true;
     p->scoped=false;
     strike_weapon_refill(w);
@@ -121,4 +124,71 @@ bool strike_pickup_weapon(strike_match_runtime *r)
     if(p->current==id)strike_weapon_equip(w);
     else strike_player_switch_to(p,id);
     return true;
+}
+
+int strike_refund_price(const strike_match_runtime *r,int item)
+{
+    if(!r || !r->started || r->duel || r->match.phase!=STRIKE_MATCH_FREEZE ||
+       !strike_player_alive(&r->player) || item<0 || (size_t)item>=r->player.weapon_count ||
+       !r->player.owned[item])return 0;
+    return r->refund[item];
+}
+
+bool strike_match_runtime_sell(strike_match_runtime *r,int item)
+{
+    int price=strike_refund_price(r,item);
+    if(price<=0 || r->player_wallet.money>STRIKE_ECONOMY_MAX_MONEY-price)return false;
+    strike_player *p=&r->player;
+    detach(r,item);
+    if(p->current==item){
+        p->scoped=false;
+        strike_player_next_owned(p);
+    }
+    strike_economy_add(&r->player_wallet,price);
+    return true;
+}
+
+/* Сначала резервируем место под прежний ствол. До подтверждения покупки
+   не меняем ни баланс, ни содержимое слота, ни предметы на земле. */
+strike_buy_result strike_match_runtime_try_buy(strike_match_runtime *r,int item)
+{
+    if(!r || !r->started || r->match.phase!=STRIKE_MATCH_FREEZE)return STRIKE_BUY_NOT_FREEZE;
+    strike_player *p=&r->player;
+    if(!strike_player_alive(p))return STRIKE_BUY_PLAYER_DEAD;
+    bool boxes=r->level.map_id==STRIKE_MAP_BOXES;
+    bool training=boxes && !r->box_economy;
+    if(boxes && item==STRIKE_BUY_DEFUSE_KIT)return STRIKE_BUY_INVALID_ITEM;
+    int old=-1,at=-1,slot=-1;
+    if(item>=0){
+        if((size_t)item>=r->weapons.count || (size_t)item>=p->weapon_count)
+            return STRIKE_BUY_INVALID_ITEM;
+        slot=p->weapons[item].def.slot;
+        if(slot<0 || slot>2)return STRIKE_BUY_INVALID_ITEM;
+        for(size_t j=0;j<p->weapon_count;j++){
+            if(!p->owned[j] || p->weapons[j].def.slot!=slot || p->weapons[j].def.melee ||
+               (int)j==item)continue;
+            old=(int)j;
+            at=free_index(r);
+            if(at<0)return STRIKE_BUY_NO_DROP_SPACE;
+            break;
+        }
+    }
+    if(training){
+        if(item<0)return STRIKE_BUY_INVALID_ITEM;
+        r->box_loadout[slot]=item+1;
+        strike_player_give_weapon(p,item);
+    }else{
+        strike_buy_result result=strike_economy_try_buy(&r->player_wallet,p,&r->weapons,
+            item,true,false,r->match.player_team,r->match.mode);
+        if(result!=STRIKE_BUY_OK || item<0)return result;
+        r->refund[item]=r->weapons.items[item].price;
+    }
+    if(old>=0){
+        const strike_weapon *w=&p->weapons[old];
+        r->drops[at]=(strike_drop){true,old,w->mag,w->reserve,
+            landing(&r->level,p->pos,p->yaw,1.35f),p->yaw};
+        detach(r,old);
+    }
+    p->scoped=false;
+    return STRIKE_BUY_OK;
 }

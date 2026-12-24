@@ -226,12 +226,7 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
 bool strike_game_loop_try_buy(strike_game_loop *game, int item)
 {
     if (game == NULL || !game->initialized || !game->buy_open) return false;
-    if((game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_RANGE || (game->runtime.level.map_id==STRIKE_MAP_BOXES && !game->runtime.box_economy)) && item>=0 && (size_t)item<game->runtime.weapons.count){
-        if(game->runtime.level.map_id==STRIKE_MAP_BOXES){
-            int slot=game->runtime.weapons.items[item].slot;
-            if(slot<0 || slot>2)return false;
-            game->runtime.box_loadout[slot]=item+1;
-        }
+    if((game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_RANGE) && item>=0 && (size_t)item<game->runtime.weapons.count){
         strike_player_give_weapon(&game->runtime.player,item);
         return true;
     }

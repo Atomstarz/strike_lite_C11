@@ -340,6 +340,7 @@ static void buy(canvas *c,strike_game_loop *g)
     DrawRectangle(54,47,1172,625,ink);
     label(c,90,78,33,light,range?"Оружие для тренировки":"Закупка");
     label(c,734,83,24,accent,range?"БЕСПЛАТНО":TextFormat("$%d    /    %.1f сек.",r->player_wallet.money,(double)r->match.phase_time));
+    int sell=-1;
     int pick=-100,count=(int)r->weapons.count;
     if(shop_pressed(g,KEY_DOWN))u->focus=(u->focus+1)%count;
     if(shop_pressed(g,KEY_UP))u->focus=(u->focus+count-1)%count;
@@ -350,13 +351,23 @@ static void buy(canvas *c,strike_game_loop *g)
         const char *price=range?"":r->player.owned[i]?"в руках":unavailable?"-":TextFormat("$%d",w->price);
         int x=90+372*(i/6),y=147+61*(i%6);
         if(button(c,x,y,355,51,TextFormat("%s    %s",w->name,price),u->focus==i))pick=i;
+        int refund=strike_refund_price(r,i);
+        if(refund>0 && w->slot>=0 && w->slot<2){
+            if(button(c,90+372*w->slot,602,355,49,
+                      TextFormat("Продать %s   +$%d",w->name,refund),true))sell=i;
+        }
     }
     if(!range){
         if(button(c,90,536,355,51,"Броня    $650    H",false)||shop_pressed(g,KEY_H))pick=STRIKE_BUY_ARMOR;
         if(r->level.map_id!=STRIKE_MAP_BOXES && (button(c,462,536,355,51,"Набор КТ    $400    K",false)||shop_pressed(g,KEY_K)))pick=STRIKE_BUY_DEFUSE_KIT;
     }
     for(int k=0;k<9 && k<count;k++)if(shop_pressed(g,KEY_ONE+k))pick=k;
-    if(pick!=-100){
+    if(sell>=0){
+        int refund=strike_refund_price(r,sell);
+        if(strike_match_runtime_sell(r,sell))
+            notice(u,TextFormat("Продано    %s    +$%d",r->weapons.items[sell].name,refund));
+        else notice(u,"Возврат недоступен");
+    }else if(pick!=-100){
         bool ok=strike_game_loop_try_buy(g,pick);
         if(pick>=0)u->focus=pick;
         if(ok && range)strike_game_loop_set_buy_open(g,false);
@@ -409,7 +420,8 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
                 const char *result=m->match_winner<0?"Ничья":m->match_winner==(int)m->player_team?"Победа":"Поражение";
                 label(&c,82,199,34,light,TextFormat("%s    %d : %d",result,
                     attack?m->score_attack:m->score_defend,attack?m->score_defend:m->score_attack));
-                if(g->rating.active)label(&c,82,246,19,accent,g->rating.save_error?
+                label(&c,320,246,18,light,TextFormat("Убийства   %d",g->runtime.kills));
+                if(g->rating.active)label(&c,82,246,16,accent,g->rating.save_error?
                     "Ошибка записи rating.cfg":TextFormat("Elo %d   (%+d)",g->rating.points,g->rating.delta));
             }else label(&c,82,199,34,light,ended?"Матч завершён":"Пауза");
             if(button(&c,82,283,415,64,ended?"Сыграть снова":"Продолжить",true)){

@@ -109,6 +109,8 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             e->rifle=e->kit=false;
         }
     }
+    runtime->round_kills=0;
+    memset(runtime->refund,0,sizeof runtime->refund);
     memset(runtime->drops,0,sizeof runtime->drops);
     memset(runtime->bot_shots,0,sizeof runtime->bot_shots);
     if (runtime->player_died_last_round)
@@ -186,7 +188,10 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
     if (killer_id == 0) {
         const strike_weapon *weapon = strike_player_weapon_const(&runtime->player);
         if (weapon != NULL) reward = weapon->def.kill_reward;
-        ++runtime->kills;
+        if(victim_id>0 && strike_match_runtime_team_of(runtime,victim_id)!=(int)runtime->match.player_team){
+            ++runtime->kills;
+            ++runtime->round_kills;
+        }
     }
     strike_match_runtime_add_money(runtime, killer_id, reward);
     if(runtime->level.map_id!=STRIKE_MAP_BOXES)strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
@@ -523,19 +528,6 @@ void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
                                runtime->match.round_reason);
         }
     }
-}
-
-strike_buy_result strike_match_runtime_try_buy(strike_match_runtime *runtime,
-                                                int item)
-{
-    if (runtime == NULL || !runtime->started) return STRIKE_BUY_NOT_FREEZE;
-    if(runtime->level.map_id==STRIKE_MAP_BOXES && item==STRIKE_BUY_DEFUSE_KIT)
-        return STRIKE_BUY_INVALID_ITEM;
-    return strike_economy_try_buy(&runtime->player_wallet, &runtime->player,
-                                  &runtime->weapons, item,
-                                  runtime->match.phase == STRIKE_MATCH_FREEZE,
-                                  false, runtime->match.player_team,
-                                  runtime->match.mode);
 }
 
 int strike_match_runtime_team_of(const strike_match_runtime *runtime, int actor_id)
