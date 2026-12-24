@@ -220,6 +220,9 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     dt = min_float(dt, GAME_LOOP_MAX_FRAME_DT);
     game->frame_dt = dt;
     strike_input_set_toggles(&game->input, game->settings.toggle_aim, game->settings.toggle_crouch);
+    /* Пока курсор свободен, fire_held принудительно ложен. Такой кадр
+       не подтверждает отпускание ЛКМ при закрытии магазина через B. */
+    const bool captured_at_poll = strike_input_is_captured(&game->input);
     strike_input_update(&game->input);
     frame = strike_input_get_frame(&game->input);
     if (frame == NULL) return;
@@ -311,7 +314,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
             }
             if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
             want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
-            if (game->wait_release && !input_copy.fire_held)game->wait_release=false;
+            if (game->wait_release && captured_at_poll && !input_copy.fire_held)game->wait_release=false;
             if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
                 if (strike_weapon_fire(weapon)) {
                     strike_combat_result combat_result;

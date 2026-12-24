@@ -89,6 +89,22 @@ int main(void)
     fake.mouse_down[0]=true;
     strike_game_loop_update(&game,1.f/60);
     assert(game.combat.shots_fired==1);
+    /* Закрываем магазин той же клавишей, не отпуская кнопку стрельбы. */
+    strike_game_loop_set_buy_open(&game,true);
+    assert(game.buy_open && !fake.captured);
+    fake.mouse_down[0]=true;
+    fake.pressed['B']=true;
+    strike_game_loop_update(&game,1.f/120);
+    fake.pressed['B']=false;
+    assert(!game.buy_open && fake.captured);
+    for(int k=0;k<60;k++)strike_game_loop_update(&game,1.f/120);
+    assert(game.combat.shots_fired==1);
+    fake.mouse_down[0]=false;
+    strike_game_loop_update(&game,1.f/120);
+    fake.mouse_down[0]=true;
+    strike_game_loop_update(&game,1.f/120);
+    assert(game.combat.shots_fired==2);
+    fake.mouse_down[0]=false;
     fake.mouse_down[0]=false;
     fake.pressed[256]=false;
     assert(strike_enemy_take_damage(&game.runtime.enemies[0],200,game.runtime.player.pos));
