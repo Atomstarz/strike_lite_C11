@@ -75,6 +75,7 @@ typedef struct strike_match_runtime {
     strike_drop drops[STRIKE_DROP_CAP];
     int bot_shots[STRIKE_MATCH_MAX_BOTS];
     int kills;
+    int box_loadout[3]; /* индекс оружия + 1 для каждого слота */
     strike_runtime_event_fn event_callback;
     void *event_context;
 } strike_match_runtime;

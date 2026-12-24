@@ -137,8 +137,28 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
         (void)strike_economy_bot_buy(enemy, runtime->match.mode, &runtime->rng);
     }
 
-    strike_objectives_start_round(&runtime->objectives);
-    strike_objectives_assign_goals(&runtime->objectives);
+    if(runtime->level.map_id==STRIKE_MAP_BOXES){
+        strike_player_reset_loadout(&runtime->player);
+        for(int slot=2;slot>=0;--slot){
+            int id=runtime->box_loadout[slot]-1;
+            if(id>=0)strike_player_give_weapon(&runtime->player,id);
+        }
+        strike_player_select_slot(&runtime->player,0);
+        runtime->player.armor=100;
+        for(i=0;i<runtime->enemy_count;i++){
+            strike_enemy *e=&runtime->enemies[i];
+            float dir=e->team==STRIKE_TEAM_ATTACK ? 1.f : -1.f;
+            const float lanes[]={-16,-11,0,11,16};
+            e->goal=mv_vec3_make(dir*lanes[(i+(size_t)runtime->match.round_no)%5],0,-dir*10);
+            e->has_goal=true;
+            e->hold=false;
+            e->rifle=true;
+            e->armor=100;
+        }
+    }else{
+        strike_objectives_start_round(&runtime->objectives);
+        strike_objectives_assign_goals(&runtime->objectives);
+    }
     emit_runtime_event(runtime, STRIKE_RUNTIME_ROUND_STARTED, -1, -1, -1,
                        (float)runtime->match.round_no, false,
                        player_spawn, player_spawn, NULL);
@@ -154,7 +174,7 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
         ++runtime->kills;
     }
     strike_match_runtime_add_money(runtime, killer_id, reward);
-    strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
+    if(runtime->level.map_id!=STRIKE_MAP_BOXES)strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
 
     if (victim_id == 0) {
         strike_drop_weapon(runtime,true);
@@ -217,7 +237,22 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
             ++target_count;
         }
 
+        /* Проверяем следующий сектор, когда боту некого преследовать.
+           Патруль идёт по заранее известным точкам, без подсказки позиции врага. */
+        const bool boxes=runtime->level.map_id==STRIKE_MAP_BOXES;
+        if(boxes && !enemy->have_last && mv_vec3_length(mv_vec3_sub(enemy->goal,enemy->pos))<1.6f){
+            float side=enemy->team==STRIKE_TEAM_ATTACK ? 1.f : -1.f;
+            if(enemy->goal.z*side< -14){
+                enemy->goal=mv_vec3_make(-enemy->goal.x,0,10*side);
+            }else if(enemy->goal.z*side>0){
+                enemy->goal=mv_vec3_make(enemy->goal.x,0,-10*side);
+            }else{
+                enemy->goal=mv_vec3_make(enemy->goal.x>0 ? 8.f : -8.f,0,-21*side);
+            }
+            enemy->repath_timer=0;
+        }
         result = strike_enemy_update(enemy, dt, &world, targets, target_count);
+        if(boxes && result.fired)result.damage=30.f;
         if (!result.fired) continue;
         ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
@@ -225,7 +260,7 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
                            result.hit, result.from, result.to, NULL);
         if (result.hit) {
             (void)strike_match_runtime_apply_damage(runtime, result.target_id,
-                result.damage, enemy->id, enemy->pos, 0.5f);
+                result.damage, enemy->id, enemy->pos, boxes ? .72f : .5f);
         }
     }
 }
@@ -331,8 +366,9 @@ bool strike_match_runtime_start(strike_match_runtime *runtime)
     static const float difficulty_skill[3] = {0.7f, 1.0f, 1.35f};
     size_t i;
     int id = 1;
-    const int ally_bots = runtime != NULL ? runtime->settings.ally_bots : 0;
-    const int enemy_bots = runtime != NULL ? runtime->settings.enemy_bots : 0;
+    const bool boxes=runtime && runtime->settings.map==STRIKE_MAP_BOXES;
+    const int ally_bots = boxes ? 4 : runtime != NULL ? runtime->settings.ally_bots : 0;
+    const int enemy_bots = boxes ? 5 : runtime != NULL ? runtime->settings.enemy_bots : 0;
     const float skill = runtime != NULL ?
         difficulty_skill[(runtime->settings.difficulty < 0 || runtime->settings.difficulty > 2) ?
                          1 : runtime->settings.difficulty] : 1.0f;
@@ -356,11 +392,22 @@ bool strike_match_runtime_start(strike_match_runtime *runtime)
         ++runtime->enemy_count;
     }
 
+    strike_match_rules rules=runtime->rules;
+    if(boxes){
+        rules.freeze_time=6;
+        rules.round_time=60;
+        rules.round_end_time=2;
+        memset(runtime->box_loadout,0,sizeof runtime->box_loadout);
+        for(i=0;i<runtime->weapons.count;i++){
+            if(!strcmp(runtime->weapons.items[i].id,"ak47"))runtime->box_loadout[0]=(int)i+1;
+        }
+        runtime->box_loadout[2]=runtime->preferred_knife;
+    }
     runtime->match.payout_context = runtime;
     if (!strike_match_session_start(&runtime->match,
-            (strike_game_mode)runtime->settings.mode,
+            boxes ? STRIKE_MODE_DEFUSAL : (strike_game_mode)runtime->settings.mode,
             runtime->settings.side == 0 ? STRIKE_TEAM_ATTACK : STRIKE_TEAM_DEFEND,
-            runtime->settings.rounds_to_win, &runtime->rules)) return false;
+            boxes ? 13 : runtime->settings.rounds_to_win, &rules)) return false;
 
     strike_economy_init(&runtime->player_wallet, runtime->rules.start_money);
     strike_player_reset_loadout(&runtime->player);
@@ -401,9 +448,24 @@ void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
         return;
     }
     if(runtime->duel)return;
+    const bool boxes=runtime->level.map_id==STRIKE_MAP_BOXES;
+    strike_match_session *m=&runtime->match;
+    if(boxes && m->phase==STRIKE_MATCH_ROUND_END && m->round_no==24 &&
+       m->match_winner<0 && m->phase_time<=dt){
+        m->phase=STRIKE_MATCH_OVER;
+        m->phase_time=0;
+        return;
+    }
     phase_before = runtime->match.phase;
     update_event = strike_match_session_update(&runtime->match, dt);
     if (update_event == STRIKE_MATCH_UPDATE_NEXT_ROUND) {
+        if(boxes && m->round_no==13){
+            int old=m->score_attack;
+            m->score_attack=m->score_defend;
+            m->score_defend=old;
+            m->player_team=m->player_team==STRIKE_TEAM_ATTACK ? STRIKE_TEAM_DEFEND : STRIKE_TEAM_ATTACK;
+            for(size_t i=0;i<runtime->enemy_count;i++)runtime->enemies[i].team=1-runtime->enemies[i].team;
+        }
         runtime_start_world_round(runtime);
         return;
     }
@@ -415,7 +477,14 @@ void strike_match_runtime_update(strike_match_runtime *runtime, float dt,
 
     if (runtime->match.phase == STRIKE_MATCH_LIVE && phase_before == STRIKE_MATCH_LIVE) {
         runtime_update_bots(runtime, dt, player_shot_noise);
-        strike_objectives_update(&runtime->objectives, dt, use_held, buy_open);
+        if(boxes){
+            int a=strike_match_runtime_alive_count(runtime,STRIKE_TEAM_ATTACK);
+            int d=strike_match_runtime_alive_count(runtime,STRIKE_TEAM_DEFEND);
+            if(!a || !d || m->round_time<=0){
+                strike_match_session_end_round(m,a>d ? STRIKE_TEAM_ATTACK : STRIKE_TEAM_DEFEND,
+                    a && d ? "time" : "elimination");
+            }
+        }else strike_objectives_update(&runtime->objectives, dt, use_held, buy_open);
         if (runtime->match.phase == STRIKE_MATCH_ROUND_END) {
             runtime->player.frozen = false;
             emit_runtime_event(runtime, STRIKE_RUNTIME_ROUND_ENDED, -1, -1,

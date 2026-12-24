@@ -391,6 +391,13 @@ bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from)
     return false;
 }
 
+strike_aabb strike_enemy_bounds(const strike_enemy *enemy,bool head)
+{
+    mv_vec3 p=enemy->pos;
+    if(head)p.y+=1.45f;
+    return strike_make_body(p,head?.2f:.35f,head?.4f:1.45f);
+}
+
 bool strike_enemy_ray_hit(const strike_enemy *enemy, mv_vec3 origin, mv_vec3 direction,
                           float max_distance, float *distance_out, bool *head_out)
 {
@@ -398,16 +405,10 @@ bool strike_enemy_ray_hit(const strike_enemy *enemy, mv_vec3 origin, mv_vec3 dir
     float head_distance = 0.0f;
     const bool body_hit = enemy != NULL && enemy->state != STRIKE_ENEMY_DEAD &&
         strike_ray_aabb(origin, direction,
-            (strike_aabb){
-                {enemy->pos.x - 0.35f, enemy->pos.y, enemy->pos.z - 0.35f},
-                {enemy->pos.x + 0.35f, enemy->pos.y + 1.45f, enemy->pos.z + 0.35f}
-            }, &body_distance) && body_distance < max_distance;
+            strike_enemy_bounds(enemy,false), &body_distance) && body_distance < max_distance;
     const bool head_hit = enemy != NULL && enemy->state != STRIKE_ENEMY_DEAD &&
         strike_ray_aabb(origin, direction,
-            (strike_aabb){
-                {enemy->pos.x - 0.2f, enemy->pos.y + 1.45f, enemy->pos.z - 0.2f},
-                {enemy->pos.x + 0.2f, enemy->pos.y + 1.85f, enemy->pos.z + 0.2f}
-            }, &head_distance) && head_distance < max_distance;
+            strike_enemy_bounds(enemy,true), &head_distance) && head_distance < max_distance;
     if (!body_hit && !head_hit) return false;
     if (head_hit && (!body_hit || head_distance <= body_distance + 0.02f)) {
         if (distance_out != NULL) *distance_out = head_distance;

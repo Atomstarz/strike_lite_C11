@@ -83,6 +83,7 @@ static mv_input_state make_movement_input(const strike_input_frame *frame, bool 
 static void toggle_buy(strike_game_loop *game, bool open)
 {
     if (game == NULL || game->buy_open == open) return;
+    game->pending=(strike_input_frame){0};
     game->buy_open = open;
     game->wait_release=true;
     strike_input_set_captured(&game->input, !open && game->state == STRIKE_GAME_LOOP_PLAYING);
@@ -136,6 +137,10 @@ bool strike_game_loop_start_match(strike_game_loop *game)
 {
     if (game == NULL || !game->initialized || !strike_match_runtime_start(&game->runtime))
         return false;
+    if(!game->original_rate)game->original_rate=game->runtime.player.movement.config.tick_rate;
+    game->runtime.player.movement.config.tick_rate=game->runtime.level.map_id==STRIKE_MAP_BOXES ? 64 : game->original_rate;
+    game->box_time=0;
+    game->pending=(strike_input_frame){0};
     game->state = STRIKE_GAME_LOOP_PLAYING;
     game->buy_open = false;
     game->practice=(strike_range_feedback){0};
@@ -172,7 +177,12 @@ void strike_game_loop_set_paused(strike_game_loop *game, bool paused)
 bool strike_game_loop_try_buy(strike_game_loop *game, int item)
 {
     if (game == NULL || !game->initialized || !game->buy_open) return false;
-    if((game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_RANGE) && item>=0 && (size_t)item<game->runtime.weapons.count){
+    if((game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_RANGE || game->runtime.level.map_id==STRIKE_MAP_BOXES) && item>=0 && (size_t)item<game->runtime.weapons.count){
+        if(game->runtime.level.map_id==STRIKE_MAP_BOXES){
+            int slot=game->runtime.weapons.items[item].slot;
+            if(slot<0 || slot>2)return false;
+            game->runtime.box_loadout[slot]=item+1;
+        }
         strike_player_give_weapon(&game->runtime.player,item);
         return true;
     }
@@ -308,44 +318,27 @@ static void ladder_input(strike_game_loop *game,mv_input_state *in)
 
 static void update_falls(strike_game_loop *game,float dt)
 {
-    if(game->runtime.duel)return;
+    if(game->runtime.duel || game->runtime.level.map_id==STRIKE_MAP_BOXES)return;
     for(size_t i=0;i<game->runtime.enemy_count;i++)
         sl_fall_update(&game->fallen[i],&game->runtime.enemies[i],&game->runtime.level,dt);
 }
 
-void strike_game_loop_update(strike_game_loop *game, float dt)
+static float look_sensitivity(const strike_game_loop *game)
 {
-    const strike_input_frame *frame;
+    return game->settings.sensitivity * 0.022f *
+        ((1.0f - game->zoom_t) + game->zoom_t *
+         (game->current_fov / max_float(game->settings.fov, 1.0f)) * game->settings.zoom_sens);
+}
+
+static void simulate(strike_game_loop *game,float dt,strike_input_frame input_copy,bool captured_at_poll)
+{
     strike_player *player;
     strike_weapon *weapon;
-    strike_input_frame input_copy;
     mv_world world;
     bool want_fire;
     float hp_before_runtime;
     int fixed_steps = 0;
     float sensitivity;
-
-    if (game == NULL || !game->initialized || !isfinite(dt) || dt <= 0.0f) return;
-    dt = min_float(dt, GAME_LOOP_MAX_FRAME_DT);
-    game->frame_dt = dt;
-    strike_input_set_toggles(&game->input, game->settings.toggle_aim, game->settings.toggle_crouch);
-    /* Пока курсор свободен, fire_held принудительно ложен. Такой кадр
-       не подтверждает отпускание ЛКМ при закрытии магазина через B. */
-    const bool captured_at_poll = strike_input_is_captured(&game->input);
-    strike_input_update(&game->input);
-    frame = strike_input_get_frame(&game->input);
-    if (frame == NULL) return;
-    input_copy = *frame;
-
-    if (input_copy.escape_pressed) {
-        if (game->buy_open) { toggle_buy(game,false); return; }
-        if (game->state == STRIKE_GAME_LOOP_PLAYING) strike_game_loop_set_paused(game, true);
-        else if (game->state == STRIKE_GAME_LOOP_PAUSED) strike_game_loop_set_paused(game, false);
-        return;
-    }
-    if(game->state==STRIKE_GAME_LOOP_MATCH_OVER)update_falls(game,dt);
-    if (game->state == STRIKE_GAME_LOOP_PAUSED || game->state == STRIKE_GAME_LOOP_MENU ||
-        game->state == STRIKE_GAME_LOOP_MATCH_OVER) return;
 
     player = &game->runtime.player;
     game->shot_noise = false;
@@ -402,9 +395,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         game->current_fov = game->settings.fov;
     }
 
-    sensitivity = game->settings.sensitivity * 0.022f *
-        ((1.0f - game->zoom_t) + game->zoom_t *
-         (game->current_fov / max_float(game->settings.fov, 1.0f)) * game->settings.zoom_sens);
+    sensitivity = look_sensitivity(game);
     {
         strike_player_view_input view_input;
         view_input.look_x = input_copy.look_x;
@@ -425,7 +416,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         mv_vec3 before=player->movement_state.vel;
         bool grounded=player->on_ground;
         (void)strike_player_tick(player, &move_input, &world, -1.0f);
-        if(game->runtime.level.map_id==STRIKE_MAP_RANGE)
+        if(game->runtime.level.map_id==STRIKE_MAP_RANGE || game->runtime.level.map_id==STRIKE_MAP_BOXES)
             measure_stop(game,&move_input,before,grounded);
         game->jump_latch = false;
         game->fixed_accumulator -= strike_player_tick_dt(player);
@@ -443,6 +434,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
             }
             if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
             want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
+            if(game->runtime.level.map_id==STRIKE_MAP_BOXES && input_copy.fire_pressed)want_fire=true;
             if (game->wait_release && captured_at_poll && !input_copy.fire_held)game->wait_release=false;
             if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
                 /* До инкремента spray_index, чтобы прицел показывал разброс этого выстрела. */
@@ -457,7 +449,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
                     } else {
                         if (weapon->def.sound == 1) shot_sound = STRIKE_SOUND_RIFLE_SHOT;
                         else if (weapon->def.sound == 2) shot_sound = STRIKE_SOUND_SNIPER_SHOT;
-                        if(game->runtime.level.map_id==STRIKE_MAP_RANGE){
+                        if(game->runtime.level.map_id==STRIKE_MAP_RANGE || game->runtime.level.map_id==STRIKE_MAP_BOXES){
                             mv_weapon_speed spec=strike_weapon_movement_speed(&weapon->def);
                             game->practice.has_shot=true;
                             game->practice.shot_spread=shot_spread;
@@ -490,4 +482,67 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     update_falls(game,dt);
     if (game->runtime.match.phase == STRIKE_MATCH_OVER)
         game->state = STRIKE_GAME_LOOP_MATCH_OVER;
+}
+
+void strike_game_loop_update(strike_game_loop *game, float dt)
+{
+    const strike_input_frame *frame;
+    strike_input_frame input_copy;
+    if (game == NULL || !game->initialized || !isfinite(dt) || dt <= 0.0f) return;
+    dt = min_float(dt, GAME_LOOP_MAX_FRAME_DT);
+    game->frame_dt = dt;
+    strike_input_set_toggles(&game->input, game->settings.toggle_aim, game->settings.toggle_crouch);
+    /* Пока курсор свободен, fire_held принудительно ложен. Такой кадр
+       не подтверждает отпускание ЛКМ при закрытии магазина через B. */
+    const bool captured_at_poll = strike_input_is_captured(&game->input);
+    strike_input_update(&game->input);
+    frame = strike_input_get_frame(&game->input);
+    if (frame == NULL) return;
+    input_copy = *frame;
+
+    if (input_copy.escape_pressed) {
+        game->pending=(strike_input_frame){0};
+        if (game->buy_open) { toggle_buy(game,false); return; }
+        if (game->state == STRIKE_GAME_LOOP_PLAYING) strike_game_loop_set_paused(game, true);
+        else if (game->state == STRIKE_GAME_LOOP_PAUSED) strike_game_loop_set_paused(game, false);
+        return;
+    }
+    if(game->state==STRIKE_GAME_LOOP_MATCH_OVER)update_falls(game,dt);
+    if (game->state == STRIKE_GAME_LOOP_PAUSED || game->state == STRIKE_GAME_LOOP_MENU ||
+        game->state == STRIKE_GAME_LOOP_MATCH_OVER) return;
+
+    if(game->runtime.level.map_id!=STRIKE_MAP_BOXES){
+        simulate(game,dt,input_copy,captured_at_poll);
+        return;
+    }
+    /* В полигоне часы оружия, игрока, ИИ и раунда идут вместе.
+       Ввод мыши виден каждый кадр. Нажатия сохраняем до следующего тика. */
+    strike_input_frame *p=&game->pending;
+    if(!game->buy_open && captured_at_poll){
+        strike_player_view_input look={input_copy.look_x,input_copy.look_y,input_copy.quiet};
+        strike_player_look(&game->runtime.player,look,look_sensitivity(game),game->settings.invert_y);
+    }
+    p->jump_pressed|=input_copy.jump_pressed;
+    p->fire_pressed|=input_copy.fire_pressed;
+    p->inspect_pressed|=input_copy.inspect_pressed;
+    p->reload_pressed|=input_copy.reload_pressed;
+    p->drop_pressed|=input_copy.drop_pressed;
+    p->pickup_pressed|=input_copy.pickup_pressed;
+    p->buy_pressed|=input_copy.buy_pressed;
+    p->next_weapon|=input_copy.next_weapon;
+    if(input_copy.weapon_slot)p->weapon_slot=input_copy.weapon_slot;
+    const float tick=1.f/64;
+    game->box_time+=dt;
+    while(game->box_time>=tick && game->state==STRIKE_GAME_LOOP_PLAYING){
+        p->move_x=input_copy.move_x;
+        p->move_y=input_copy.move_y;
+        p->quiet=input_copy.quiet;
+        p->crouch=input_copy.crouch;
+        p->aim_held=input_copy.aim_held;
+        p->jump=input_copy.jump;
+        p->fire_held=input_copy.fire_held;
+        simulate(game,tick,*p,captured_at_poll);
+        *p=(strike_input_frame){0};
+        game->box_time-=tick;
+    }
 }

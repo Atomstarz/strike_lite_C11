@@ -5,6 +5,8 @@
 #include "Game/pose.h"
 #include "Game/armory.h"
 void sl_style_view(sl_style style,int gloves,bool preview);
+void sl_box_weapon(Shader shader,const strike_weapon *w,strike_pose p,float aspect);
+Shader strike_box_shader(bool weapon);
 Shader strike_fast_surface(void);
 Shader strike_surface_shader(bool weapon);
 void strike_draw_level(const strike_level *level,Shader shader);

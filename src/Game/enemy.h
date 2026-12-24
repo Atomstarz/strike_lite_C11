@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "Math/rng.h"
+#include "Math/geometry.h"
 #include "Movement/move_math.h"
 
 #ifdef __cplusplus
@@ -107,6 +108,7 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
                                        const strike_target_info *targets,
                                        size_t target_count);
 bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from);
+strike_aabb strike_enemy_bounds(const strike_enemy *enemy,bool head);
 bool strike_enemy_ray_hit(const strike_enemy *enemy, mv_vec3 origin, mv_vec3 direction,
                           float max_distance, float *distance_out, bool *head_out);
 

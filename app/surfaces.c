@@ -69,6 +69,14 @@ static const char hand[]=HEADER
 "frag=vec4(c,1);}";
 /* Облегчённый путь сохраняет цвета команд и разметку без шума, бликов
    на стенах и процедурного рисунка дерева. */
+Shader strike_box_shader(bool weapon)
+{
+    const char *vs=TextFormat("#version 330\n%s%s",weapon?"#define HAND\n":"",vertex+13);
+    return LoadShaderFromMemory(vs,HEADER
+        "float light=.76+.24*n.y-.13*n.x+.06*n.z;"
+        "frag=vec4(c*light,1.);}");
+}
+
 Shader strike_fast_surface(void)
 {
     static const char fast[]=HEADER
@@ -197,6 +205,19 @@ void strike_draw_level(const strike_level *level,Shader shader)
     rlDrawRenderBatchActive();
     rlDisableColorBlend();
     BeginShaderMode(shader);
+    if(level->map_id==STRIKE_MAP_BOXES){
+        DrawPlane((Vector3){0,-.01f,0},(Vector2){42,50},(Color){184,185,187,255});
+        for(size_t i=0;i<level->box_count;i++){
+            const strike_level_box *b=&level->boxes[i];
+            mv_vec3 s=strike_aabb_size(b->box),p=strike_aabb_center(b->box);
+            unsigned char v=(unsigned char)b->color.x;
+            DrawCube((Vector3){p.x,p.y,p.z},s.x,s.y,s.z,(Color){v,v,v,255});
+        }
+        EndShaderMode();
+        rlDrawRenderBatchActive();
+        rlEnableColorBlend();
+        return;
+    }
     if(level->map_id==STRIKE_MAP_FOUNDRY)foundry_landmarks();
     if(level->map_id==STRIKE_MAP_RANGE)range_paint();
     DrawPlane((Vector3){0,-.015f,0},(Vector2){64,64},(Color){146,147,143,249});

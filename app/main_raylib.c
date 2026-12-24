@@ -127,6 +127,27 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     const strike_level *level = &runtime->level;
     size_t i;
     strike_draw_level(level,surface);
+    if(level->map_id==STRIKE_MAP_BOXES){
+        BeginShaderMode(surface);
+        int near=strike_near_drop(runtime);
+        for(int j=0;j<STRIKE_DROP_CAP;j++){
+            const strike_drop *d=&runtime->drops[j];
+            if(d->active)DrawCube(to_vector3(d->pos),.64f,.12f,.15f,j==near?WHITE:DARKGRAY);
+        }
+        for(i=0;i<runtime->enemy_count;i++){
+            const strike_enemy *e=&runtime->enemies[i];
+            if(!strike_enemy_alive(e))continue;
+            bool ally=e->team==(int)runtime->match.player_team;
+            for(int part=0;part<2;part++){
+                strike_aabb box=strike_enemy_bounds(e,part!=0);
+                mv_vec3 size=strike_aabb_size(box);
+                Color tint=ally?(part?SKYBLUE:BLUE):(part?ORANGE:RED);
+                DrawCube(to_vector3(strike_aabb_center(box)),size.x,size.y,size.z,tint);
+            }
+        }
+        EndShaderMode();
+        return;
+    }
     int near_item=strike_near_drop(runtime);
     for(int j=0;j<STRIKE_DROP_CAP;j++){
         const strike_drop *d=&runtime->drops[j];
@@ -260,7 +281,30 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     DrawRectangle(0, 0, width, 54, (Color){7, 10, 15, 190});
     (void)snprintf(line, sizeof(line), "STRIKE LITE   %s   %d : %d   ROUND %d",
         phase_name(runtime->match.phase), attack_score, defend_score, runtime->match.round_no);
-    if(runtime->level.map_id==STRIKE_MAP_RANGE){
+    bool boxes=runtime->level.map_id==STRIKE_MAP_BOXES;
+    if(boxes){
+        bool attack=runtime->match.player_team==STRIKE_TEAM_ATTACK;
+        int us=strike_match_runtime_alive_count(runtime,runtime->match.player_team);
+        int them=strike_match_runtime_alive_count(runtime,attack?STRIKE_TEAM_DEFEND:STRIKE_TEAM_ATTACK);
+        DrawText(TextFormat("5v5   %s   %d : %d    R%d    %s    %02d:%02d",
+            attack?"T":"CT",attack?attack_score:defend_score,attack?defend_score:attack_score,
+            runtime->match.round_no,phase_name(runtime->match.phase),timer/60,timer%60),20,16,19,WHITE);
+        DrawRectangle(width/2-61,56,122,36,(Color){20,24,30,225});
+        DrawText(TextFormat("%d",us),width/2-41,64,21,SKYBLUE);
+        DrawText("vs",width/2-10,65,18,WHITE);
+        DrawText(TextFormat("%d",them),width/2+27,64,21,ORANGE);
+        if(runtime->match.phase==STRIKE_MATCH_FREEZE)
+            DrawText(TextFormat("[%s] LOADOUT   /   64 TICK",strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy)),20,67,16,DARKGRAY);
+        if(runtime->match.phase==STRIKE_MATCH_LIVE && game->settings.show_hints && player->hp>0 && weapon && !weapon->def.melee){
+            mv_weapon_speed speed=strike_weapon_movement_speed(&weapon->def);
+            bool stable=mv_system_is_accurate(&player->movement,&player->movement_state,&speed,player->scoped);
+            DrawRectangle(18,height-109,310,31,(Color){7,10,15,200});
+            DrawText(TextFormat("%.2f m/s    %s",(double)strike_player_speed2d(player),
+                !player->on_ground?"AIR":stable?"STEADY":"MOVING"),30,height-103,17,stable?LIME:ORANGE);
+        }
+        if(runtime->match.phase==STRIKE_MATCH_ROUND_END)
+            DrawText(runtime->match.round_winner==(int)runtime->match.player_team?"ROUND WON":"ROUND LOST",width/2-74,104,22,WHITE);
+    }else if(runtime->level.map_id==STRIKE_MAP_RANGE){
         DrawText(TextFormat("RANGE    %s   LOADOUT      SHOTS  %lu      HITS  %lu      HS  %lu     %.0f%%",
             strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy),
             game->combat.shots_fired,game->combat.hits,game->combat.headshots,
@@ -275,9 +319,11 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d", (int)fmaxf(player->hp, 0.0f), (int)player->armor);
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
     (void)snprintf(line, sizeof(line), "$%d   KILLS %d", money, runtime->kills);
+    if(boxes)snprintf(line,sizeof line,"KILLS %d    HITS %lu / %lu",runtime->kills,game->combat.hits,game->combat.shots_fired);
     DrawText(line, 30, height - 39, 18, (Color){235, 194, 100, 255});
 
     if (weapon != NULL) {
+        if(boxes)DrawRectangle(width-274,height-82,256,66,(Color){7,10,15,200});
         (void)snprintf(line, sizeof(line), "%s", weapon->def.name);
         DrawText(line, width - 260, height - 74, 20, RAYWHITE);
         if (weapon->def.melee) (void)snprintf(line, sizeof(line), "MELEE");
@@ -292,7 +338,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         sl_reticle(&game->settings,width/2,height/2,strike_player_spread_degrees(player));
     }
 
-    if (game->settings.show_hints && runtime->match.phase == STRIKE_MATCH_FREEZE && player->hp > 0.0f)
+    if (!boxes && game->settings.show_hints && runtime->match.phase == STRIKE_MATCH_FREEZE && player->hp > 0.0f)
         DrawText(TextFormat("%s: BUY   %s: USE / PLANT / DEFUSE   %s: WALK   %s: CROUCH   ESC: PAUSE",
             strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy),
             strike_input_key_name(keys[STRIKE_ACT_USE],use,sizeof use),
@@ -403,7 +449,9 @@ int main(int argc, char **argv)
     TraceLog(LOG_INFO, "Offline: ./strike_lite | Host: ./strike_lite --host [port] | Join: ./strike_lite --join host:port");
     sl_ui_init(&ui,&game);
     ui.network=network_enabled;
-    bool direct=network_enabled || (argc>1 && strcmp(argv[1],"--foundry")==0);
+    bool start_boxes=argc>1 && strcmp(argv[1],"--boxes")==0;
+    if(start_boxes)game.runtime.settings.map=STRIKE_MAP_BOXES;
+    bool direct=start_boxes || network_enabled || (argc>1 && strcmp(argv[1],"--foundry")==0);
     if (direct && !strike_game_loop_start_match(&game)) {
         TraceLog(LOG_ERROR, "Could not start the match");
         strike_game_loop_destroy(&game);
@@ -413,6 +461,7 @@ int main(int argc, char **argv)
     }
 
     if(network_enabled)sl_duel_begin(&game,strike_net_is_host(&network));
+    Shader block_surface=strike_box_shader(false),block_hand=strike_box_shader(true);
     Shader full_surface=strike_surface_shader(false), fast_surface=strike_fast_surface(), hand=strike_surface_shader(true);
     float clock_time=0, phase=0, stride=0;
     float turn=0,tilt=0,land=0,previous_y=0;
@@ -492,9 +541,10 @@ int main(int argc, char **argv)
             if(!strike_match_runtime_load_map(&game.runtime,game.settings.map))break;
         double render = GetTime();
         BeginDrawing();
-        bool lite=game.settings.quality==0;
-        Shader surface=lite ? fast_surface : full_surface;
-        ClearBackground(lite ? (Color){132,198,246,255} : (Color){213,237,253,255});
+        bool boxes=game.runtime.level.map_id==STRIKE_MAP_BOXES;
+        bool lite=boxes || game.settings.quality==0;
+        Shader surface=boxes ? block_surface : lite ? fast_surface : full_surface;
+        ClearBackground(boxes ? (Color){222,224,226,255} : lite ? (Color){132,198,246,255} : (Color){213,237,253,255});
         float pitch=game.state==STRIKE_GAME_LOOP_MENU ? 0 : strike_player_view_pitch(&game.runtime.player);
         float sky=fmaxf(.14f,fminf(1.45f,.54f+.82f*pitch));
         if(!lite)DrawRectangleGradientV(0,0,GetScreenWidth(),(int)(sky*(float)GetScreenHeight()),
@@ -548,7 +598,8 @@ int main(int argc, char **argv)
         EndMode3D();
         if(visible){
             sl_style_view(ui.bag.item[player->current],ui.bag.gloves,false);
-            strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
+            if(boxes)sl_box_weapon(block_hand,active,pose,(float)GetScreenWidth()/(float)GetScreenHeight());
+            else strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
         }
         draw_hud(&game, network_enabled ? &network : NULL);
         if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open &&
@@ -582,6 +633,8 @@ int main(int argc, char **argv)
 
     strike_input_set_captured(&game.input, false);
     sl_meter_close(&meter);
+    UnloadShader(block_surface);
+    UnloadShader(block_hand);
     UnloadShader(full_surface);
     UnloadShader(fast_surface);
     UnloadShader(hand);

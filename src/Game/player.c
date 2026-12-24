@@ -296,17 +296,24 @@ const strike_weapon *strike_player_weapon_const(const strike_player *player)
     return &player->weapons[player->current];
 }
 
-void strike_player_update_view(strike_player *player, strike_player_view_input input,
-                               float dt, float sensitivity_degrees_per_pixel, bool invert_y)
+void strike_player_look(strike_player *player,strike_player_view_input input,
+                        float sensitivity_degrees_per_pixel,bool invert_y)
 {
-    size_t i;
-
     if (player == NULL) return;
     if (strike_player_alive(player)) {
         player->yaw += input.look_x * sensitivity_degrees_per_pixel * STRIKE_DEG_TO_RAD;
         player->pitch -= input.look_y * sensitivity_degrees_per_pixel * (invert_y ? -1.0f : 1.0f) * STRIKE_DEG_TO_RAD;
     }
     player->pitch = clamp_float(player->pitch, -89.0f * STRIKE_DEG_TO_RAD, 89.0f * STRIKE_DEG_TO_RAD);
+}
+
+void strike_player_update_view(strike_player *player, strike_player_view_input input,
+                               float dt, float sensitivity_degrees_per_pixel, bool invert_y)
+{
+    size_t i;
+
+    if(!player)return;
+    strike_player_look(player,input,sensitivity_degrees_per_pixel,invert_y);
     /* Точное затухание двух компонент. Суммарный импульс возвращается
        к нулю с прежней скоростью, остаток плавно передаётся в прицел. */
     const float decay=expf(-2.5f*dt), fast=expf(-48*dt);

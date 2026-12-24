@@ -388,10 +388,36 @@ static void arena(strike_level *l,int id)
         box_y(l,-29,6,0,29,6.8f,2,m,ochre);
     }
 }
+/* Полигон с поворотной симметрией. На старте нет прямой линии огня. */
+static void boxes_map(strike_level *l)
+{
+    const mv_vec3 grey=V(142,146,150),light=V(177,181,185);
+    const strike_material m=STRIKE_MAT_CONCRETE;
+    const float slots[]={8,-4,4,-8,0};
+    for(int i=0;i<5;i++){
+        l->attack_spawn[i]=V(slots[i],0,21);
+        l->defense_spawn[i]=V(-slots[i],0,-21);
+    }
+    zones(l,V(-14,0,0),2,V(14,0,0),2,V(0,0,4),2);
+    set_core(l,0,0,grey);
+    for(int i=-1;i<=1;i+=2){
+        float s=(float)i;
+        wall_z(l,24.5f*s,-21,21,1,6,m,grey);
+        wall_x(l,20.5f*s,-24,24,1,6,m,grey);
+        for(int j=-2;j<=2;j++)box(l,4*(float)j,15*s,4,4,4,m,light);
+        box(l,14*s,12*s,3,3,3,m,grey);
+        box(l,-16*s,7*s,3,3,3,m,light);
+        box(l,8*s,5*s,4,4,4,m,grey);
+        box(l,-4*s,8*s,3,3,3,m,grey);
+        box(l,11*s,-2*s,2,2,2,m,light);
+        box(l,-5*s,-2*s,1.1f,1.1f,1.1f,m,light);
+    }
+}
 bool strike_level_build_map(strike_level *level, int map_id)
 {
     if (level == NULL) return false;
     switch (map_id) {
+        case STRIKE_MAP_BOXES: boxes_map(level);break;
         case STRIKE_MAP_FREIGHT: case STRIKE_MAP_BASTION: case STRIKE_MAP_RELAY: case STRIKE_MAP_RANGE: arena(level,map_id); break;
         case STRIKE_MAP_FOUNDRY: build_foundry(level); break;
         case STRIKE_MAP_DEPOT: build_depot(level); break;

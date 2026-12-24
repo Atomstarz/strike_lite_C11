@@ -325,7 +325,7 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
     }
 }
 
-void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect)
+static void render_hand(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect,bool simple)
 {
     Color skin=ct?(Color){25,104,144,10}:(Color){187,44,31,11};
     Color trim=ct?(Color){64,205,225,255}:(Color){248,142,38,255};
@@ -345,12 +345,20 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
     BeginShaderMode(shader);
     rlPushMatrix();
     apply_pose(p);
-    if(w->def.melee) {
+    if(simple){
+        float end=w->def.melee ? -20 : muzzle_end(w);
+        float len=w->def.slot==0 ? 28 : 10;
+        block(0,0,-len*.5f,5,6,len,black);
+        block(0,-5,-4,4,8,5,steel);
+        block(0,.6f,(end-len)*.5f,2,2,-end-len,silver);
+        if(w->def.slot==0)block(0,-6,-16,4,10,7,steel);
+        if(p.flash>0 && !w->def.melee)block(0,.6f,end,3,3,4,WHITE);
+    }else if(w->def.melee) {
         skin.a=255;
         blade(w->def.id,p.spin,skin,trim);
     }
     else gun(w,p,ct,skin,trim);
-    if(!showroom)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
+    if(!showroom && !simple)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
     rlPopMatrix();
     EndShaderMode();
     rlDrawRenderBatchActive();
@@ -380,4 +388,15 @@ void sl_ground_gun(const strike_weapon_def *def,Vector3 pos,float yaw,bool selec
     rlPopMatrix();
     finish=saved;
     showroom=preview;
+}
+
+
+void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect)
+{
+    render_hand(shader,w,p,ct,aspect,false);
+}
+
+void sl_box_weapon(Shader shader,const strike_weapon *w,strike_pose p,float aspect)
+{
+    render_hand(shader,w,p,false,aspect,true);
 }

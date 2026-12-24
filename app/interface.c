@@ -74,10 +74,11 @@ static void notice(sl_ui *ui,const char *s)
     snprintf(ui->message,sizeof ui->message,"%s",s);
     ui->message_time=1.6f;
 }
-static void launch(canvas *c,strike_game_loop *g,bool range)
+static void launch(canvas *c,strike_game_loop *g,int mode)
 {
     g->runtime.settings=g->settings;
-    if(range)g->runtime.settings.map=STRIKE_MAP_RANGE;
+    bool range=mode==STRIKE_MAP_RANGE;
+    if(range || mode==STRIKE_MAP_BOXES)g->runtime.settings.map=mode;
     g->buy_open=false;
     g->jump_latch=false;
     g->fixed_accumulator=0;
@@ -335,7 +336,7 @@ static void buy(canvas *c,strike_game_loop *g)
 {
     sl_ui *u=c->ui;
     strike_match_runtime *r=&g->runtime;
-    bool range=r->level.map_id==STRIKE_MAP_RANGE || r->duel;
+    bool range=r->level.map_id==STRIKE_MAP_RANGE || r->level.map_id==STRIKE_MAP_BOXES || r->duel;
     DrawRectangle(54,47,1172,625,ink);
     label(c,90,78,33,light,range?"Оружие для тренировки":"Закупка");
     label(c,734,83,24,accent,range?"БЕСПЛАТНО":TextFormat("$%d    /    %.1f сек.",r->player_wallet.money,(double)r->match.phase_time));
@@ -402,9 +403,15 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
         else if(u->page==2)inventory(&c,g);
         else if(paused || ended){
             DrawRectangle(47,160,490,378,ink);
-            label(&c,82,199,34,light,ended?"Матч завершён":"Пауза");
+            if(ended && g->runtime.level.map_id==STRIKE_MAP_BOXES){
+                const strike_match_session *m=&g->runtime.match;
+                bool attack=m->player_team==STRIKE_TEAM_ATTACK;
+                const char *result=m->match_winner<0?"Ничья":m->match_winner==(int)m->player_team?"Победа":"Поражение";
+                label(&c,82,199,34,light,TextFormat("%s    %d : %d",result,
+                    attack?m->score_attack:m->score_defend,attack?m->score_defend:m->score_attack));
+            }else label(&c,82,199,34,light,ended?"Матч завершён":"Пауза");
             if(button(&c,82,283,415,64,ended?"Сыграть снова":"Продолжить",true)){
-                if(ended)launch(&c,g,false);
+                if(ended)launch(&c,g,g->runtime.level.map_id);
                 else strike_game_loop_set_paused(g,false);
             }
             if(!u->network && button(&c,82,364,415,59,"Главное меню",false)){
@@ -421,9 +428,9 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
             label(&c,163,299,28,light,strike_level_map_name(*map));
             if(button(&c,82,364,198,54,"Атака",!g->settings.side))g->settings.side=0;
             if(button(&c,295,364,198,54,"КТ",g->settings.side==1))g->settings.side=1;
-            if(button(&c,82,455,411,65,"Начать матч",true))launch(&c,g,false);
-            if(button(&c,82,538,411,60,"Тренировка стрельбы",false))launch(&c,g,true);
-            label(&c,85,622,17,muted,"В тире всё оружие доступно бесплатно");
+            if(button(&c,82,455,411,65,"Начать матч",true))launch(&c,g,-1);
+            if(button(&c,82,538,411,60,"Тренировка стрельбы",false))launch(&c,g,STRIKE_MAP_RANGE);
+            if(button(&c,82,609,411,54,"Полигон 5 на 5    /    MR12",false))launch(&c,g,STRIKE_MAP_BOXES);
         }
     }
     if(u->message_time>0){

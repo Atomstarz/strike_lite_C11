@@ -80,7 +80,9 @@ float strike_player_view_pitch(const strike_player *player);
 strike_weapon *strike_player_weapon(strike_player *player);
 const strike_weapon *strike_player_weapon_const(const strike_player *player);
 
-/* Called once per rendered frame; updates view, recoil return and weapon timers. */
+/* Независимый от частоты симуляции поворот камеры. */
+void strike_player_look(strike_player *player,strike_player_view_input input,
+                        float sensitivity_degrees_per_pixel,bool invert_y);
 void strike_player_update_view(strike_player *player, strike_player_view_input input,
                                float dt, float sensitivity_degrees_per_pixel, bool invert_y);
 
