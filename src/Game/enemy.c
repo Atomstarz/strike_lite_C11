@@ -381,6 +381,7 @@ bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from)
     enemy->hit_flash = 0.12f;
     if (enemy->hp <= 0.0f) {
         enemy->state = STRIKE_ENEMY_DEAD;
+        enemy->last_known = from;
         enemy->dead_time = 0.0f;
         return true;
     }

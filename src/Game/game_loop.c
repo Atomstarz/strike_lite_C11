@@ -139,6 +139,7 @@ bool strike_game_loop_start_match(strike_game_loop *game)
     game->state = STRIKE_GAME_LOOP_PLAYING;
     game->buy_open = false;
     game->practice=(strike_range_feedback){0};
+    memset(game->fallen,0,sizeof game->fallen);
     game->fixed_accumulator = 0.0f;
     game->ladder_blocked = game->climbing = false;
     game->jump_latch = false;
@@ -305,6 +306,13 @@ static void ladder_input(strike_game_loop *game,mv_input_state *in)
     in->climb_velocity=mv_vec3_scale(v,STRIKE_PLAYER_UNITS_PER_METER);
 }
 
+static void update_falls(strike_game_loop *game,float dt)
+{
+    if(game->runtime.duel)return;
+    for(size_t i=0;i<game->runtime.enemy_count;i++)
+        sl_fall_update(&game->fallen[i],&game->runtime.enemies[i],&game->runtime.level,dt);
+}
+
 void strike_game_loop_update(strike_game_loop *game, float dt)
 {
     const strike_input_frame *frame;
@@ -335,6 +343,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         else if (game->state == STRIKE_GAME_LOOP_PAUSED) strike_game_loop_set_paused(game, false);
         return;
     }
+    if(game->state==STRIKE_GAME_LOOP_MATCH_OVER)update_falls(game,dt);
     if (game->state == STRIKE_GAME_LOOP_PAUSED || game->state == STRIKE_GAME_LOOP_MENU ||
         game->state == STRIKE_GAME_LOOP_MATCH_OVER) return;
 
@@ -346,6 +355,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     if (game->buy_open) {
         strike_match_runtime_update(&game->runtime, dt, input_copy.use_held, true, false);
         strike_combat_update(&game->combat, dt);
+        update_falls(game,dt);
         if ((game->runtime.match.phase != STRIKE_MATCH_FREEZE && game->runtime.level.map_id!=STRIKE_MAP_RANGE)) toggle_buy(game, false);
         if (game->runtime.match.phase == STRIKE_MATCH_OVER) game->state = STRIKE_GAME_LOOP_MATCH_OVER;
         return;
@@ -477,6 +487,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     if (game->runtime.player.hp + 0.01f < hp_before_runtime)
         emit_audio(game, STRIKE_SOUND_HURT, 0.75f, 1.0f, 0.5f);
     strike_combat_update(&game->combat, dt);
+    update_falls(game,dt);
     if (game->runtime.match.phase == STRIKE_MATCH_OVER)
         game->state = STRIKE_GAME_LOOP_MATCH_OVER;
 }

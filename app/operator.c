@@ -64,3 +64,23 @@ void sl_operator(Vector3 pos,float facing,bool ct,float gait,float breath,bool d
     limb(V(0,0,-.42f),V(0,0,-.71f),.028f,rubber);
     rlPopMatrix();
 }
+
+void sl_fallen(const sl_fall *body,bool ct,Color band)
+{
+    Vector3 p[SL_JOINTS];
+    for(int i=0;i<SL_JOINTS;i++)p[i]=V(body->p[i].x,body->p[i].y,body->p[i].z);
+    Color cloth=ct?(Color){55,77,93,255}:(Color){149,108,74,255};
+    Color gear={47,55,58,255},boot={26,32,40,255};
+    limb(p[SL_HIP],p[SL_CHEST],.245f,gear);
+    limb(p[SL_LSH],p[SL_RSH],.118f,band);
+    limb(p[SL_CHEST],p[SL_HEAD],.114f,boot);
+    DrawSphereEx(p[SL_HEAD],.184f,6,9,ct?gear:boot);
+    for(int i=0;i<2;i++){
+        limb(p[SL_LHIP+i],p[SL_LKNEE+i],.14f,cloth);
+        limb(p[SL_LKNEE+i],p[SL_LFOOT+i],.108f,cloth);
+        limb(p[SL_LSH+i],p[SL_LEL+i],.115f,cloth);
+        limb(p[SL_LEL+i],p[SL_LHAND+i],.09f,ct?cloth:(Color){179,128,96,255});
+        DrawSphereEx(p[SL_LHAND+i],.085f,4,7,boot);
+        DrawSphereEx(p[SL_LFOOT+i],.117f,5,7,boot);
+    }
+}

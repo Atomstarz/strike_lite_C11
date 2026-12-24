@@ -7,6 +7,7 @@
 #include "Engine/input.h"
 #include "Engine/audio.h"
 #include "Game/combat.h"
+#include "Game/fall.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,6 +31,7 @@ typedef struct strike_range_feedback {
 
 typedef struct strike_game_loop {
     strike_range_feedback practice;
+    sl_fall fallen[STRIKE_MATCH_MAX_BOTS];
     strike_settings settings;
     strike_match_runtime runtime;
     strike_input input;

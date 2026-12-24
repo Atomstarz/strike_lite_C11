@@ -178,7 +178,13 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         const strike_enemy *enemy = &runtime->enemies[i];
         const Color team_color = enemy->team == (int)runtime->match.player_team ?
             (Color){64, 170, 220, 255} : (Color){218, 85, 65, 255};
-        if (!strike_enemy_alive(enemy) || (runtime->duel && !remote)) continue;
+        if(runtime->duel && !remote)continue;
+        if(!strike_enemy_alive(enemy)){
+            const sl_fall *f=&game->fallen[i];
+            if(f->active && mv_vec3_dot(mv_vec3_sub(f->p[SL_HIP],eye),forward)>-2)
+                sl_fallen(f,enemy->team==STRIKE_TEAM_DEFEND,team_color);
+            continue;
+        }
         mv_vec3 delta=mv_vec3_sub(enemy->pos,eye);
         if(mv_vec3_dot(delta,forward)<-2.2f)continue;
         float step=sinf((float)game->simulation_ticks*.17f+(float)i)*fminf(1,enemy->speed_now*.35f);
