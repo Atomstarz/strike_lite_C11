@@ -115,6 +115,27 @@ static void foundry_landmarks(void)
         DrawCylinderEx((Vector3){29,y,-29},(Vector3){29,y,12},.19f,.19f,12,i?steel:rust);
     }
 }
+static void ramp_face(const strike_level_box *b,Color tint)
+{
+    mv_vec3 l=b->box.min,h=b->box.max;
+    Vector3 a={l.x,0,h.z},z={h.x,0,h.z},c={h.x,h.y,l.z},d={l.x,h.y,l.z};
+    Vector3 e={l.x,0,l.z},f={h.x,0,l.z};
+    DrawTriangle3D(a,z,c,tint);
+    DrawTriangle3D(a,c,d,tint);
+    DrawTriangle3D(a,d,e,tint);
+    DrawTriangle3D(z,f,c,tint);
+    DrawTriangle3D(e,d,c,tint);
+    DrawTriangle3D(e,c,f,tint);
+    Color stripe={247,176,49,255};
+    for(int i=0;i<2;i++){
+        float x=i?h.x-.14f:l.x+.06f;
+        Vector3 u={x,.009f,h.z},v={x+.08f,.009f,h.z};
+        Vector3 p={x,h.y+.009f,l.z},q={x+.08f,h.y+.009f,l.z};
+        DrawTriangle3D(u,v,q,stripe);
+        DrawTriangle3D(u,q,p,stripe);
+    }
+}
+
 void strike_draw_level(const strike_level *level,Shader shader)
 {
     rlDrawRenderBatchActive();
@@ -128,6 +149,7 @@ void strike_draw_level(const strike_level *level,Shader shader)
         if(b->box.min.y<=0)shadow(b->box.min,b->box.max);
         Color tint={(unsigned char)b->color.x,(unsigned char)b->color.y,
                     (unsigned char)b->color.z,(unsigned char)(255-(b->material==0?6:b->material))};
+        if(b->slope>0){ramp_face(b,tint);continue;}
         DrawCube((Vector3){p.x,p.y,p.z},s.x,s.y,s.z,tint);
         if(b->material==STRIKE_MAT_WOOD || (b->material==STRIKE_MAT_METAL && s.y>2 && s.x>1 && s.z>1)){
             for(int j=-1;j<=1;j+=2){

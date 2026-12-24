@@ -85,6 +85,7 @@ bool strike_level_add_box(strike_level *level, float center_x, float center_z,
     box.min = mv_vec3_make(center_x - size_x * 0.5f, 0.0f, center_z - size_z * 0.5f);
     box.max = mv_vec3_make(center_x + size_x * 0.5f, height, center_z + size_z * 0.5f);
     entry = &level->boxes[level->box_count++];
+    entry->slope=0;
     entry->box = box;
     entry->color = color;
     entry->material = material;
@@ -102,10 +103,59 @@ bool strike_level_add_box_y(strike_level *level, float x0, float y0, float z0,
         x0 > x1 || y0 > y1 || z0 > z1) return false;
     if (!reserve_boxes(level, level->box_count + 1)) { level->build_failed = true; return false; }
     entry = &level->boxes[level->box_count++];
+    entry->slope=0;
     entry->box.min = mv_vec3_make(x0, y0, z0);
     entry->box.max = mv_vec3_make(x1, y1, z1);
     entry->color = color;
     entry->material = material;
+    return true;
+}
+
+bool strike_level_add_ramp(strike_level *level,float x0,float x1,float top_z,float foot_z,
+                           float height,strike_material material,mv_vec3 color)
+{
+    float run=foot_z-top_z;
+    if(!isfinite(run) || run<=0 || x1<=x0 || height<=0 || height>run)return false;
+    if(!strike_level_add_box_y(level,x0,0,top_z,x1,height,foot_z,material,color))return false;
+    level->boxes[level->box_count-1].slope=height/run;
+    return true;
+}
+
+/* Для корпуса с плоской подошвой опорой служит верхняя точка под его краем. */
+static strike_aabb hull_box(const strike_level_box *b,float front_z)
+{
+    strike_aabb box=b->box;
+    if(b->slope>0 && front_z>box.min.z)
+        box.max.y=fmaxf(0,(box.max.z-front_z)*b->slope);
+    return box;
+}
+
+/* Пересечение ограничивающего параллелепипеда с полупространством под скатом.
+   Для видимости и пробития вычисляется один и тот же отрезок. */
+static bool span(const strike_level_box *b,mv_vec3 o,mv_vec3 d,float *enter,float *exit_t)
+{
+    if(!strike_ray_aabb_span(o,d,b->box,enter,exit_t))return false;
+    if(!b->slope)return true;
+    float offset=o.y+(o.z-b->box.max.z)*b->slope;
+    float rate=d.y+d.z*b->slope;
+    if(fabsf(rate)<1.e-8f)return offset<=0;
+    float t=-offset/rate;
+    if(rate<0)*enter=fmaxf(*enter,t);
+    else *exit_t=fminf(*exit_t,t);
+    return *enter<=*exit_t;
+}
+
+bool strike_level_snap_down(const strike_level *level,mv_vec3 *pos,float radius)
+{
+    float support=0;
+    for(size_t i=0;i<level->box_count;i++){
+        strike_aabb b=hull_box(&level->boxes[i],pos->z-radius);
+        if(b.max.y>pos->y || b.max.y<=support)continue;
+        if(pos->x+radius>b.min.x && pos->x-radius<b.max.x &&
+           pos->z+radius>b.min.z && pos->z-radius<b.max.z)support=b.max.y;
+    }
+    if(pos->y-support>STRIKE_LEVEL_STEP_HEIGHT || pos->y<support)return false;
+    pos->y=support;
     return true;
 }
 
@@ -135,7 +185,7 @@ bool strike_level_overlaps_any(const strike_level *level, strike_aabb area)
     size_t i;
     if (level == NULL) return false;
     for (i = 0; i < level->box_count; ++i)
-        if (strike_aabb_overlap(area, level->boxes[i].box)) return true;
+        if (strike_aabb_overlap(area, hull_box(&level->boxes[i],area.min.z))) return true;
     return false;
 }
 
@@ -145,7 +195,7 @@ static void resolve_axis(const strike_level *level, mv_vec3 *position, mv_vec3 *
     const float epsilon = 1.0e-4f;
     size_t i;
     for (i = 0; i < level->box_count; ++i) {
-        const strike_aabb box = level->boxes[i].box;
+        const strike_aabb box = hull_box(&level->boxes[i],position->z-radius);
         if (!strike_aabb_overlap(strike_make_body(*position, radius, height), box)) continue;
         if (axis == 0 || axis == 2) {
             float rise = box.max.y - position->y;
@@ -223,8 +273,8 @@ bool strike_level_raycast(const strike_level *level, mv_vec3 origin, mv_vec3 dir
     if (level == NULL || !isfinite(max_distance) || max_distance < 0.0f) return false;
     best = max_distance;
     for (i = 0; i < level->box_count; ++i) {
-        float t = 0.0f;
-        if (strike_ray_aabb(origin, direction, level->boxes[i].box, &t) && t < best) {
+        float t = 0.0f,end;
+        if (span(&level->boxes[i],origin,direction,&t,&end) && t < best) {
             best = t;
             hit = true;
         }
@@ -256,7 +306,7 @@ size_t strike_level_ray_boxes(const strike_level *level, mv_vec3 origin, mv_vec3
         float t_in = 0.0f, t_out = 0.0f;
         strike_ray_box_hit item;
         size_t at;
-        if (!strike_ray_aabb_span(origin, direction, level->boxes[i].box, &t_in, &t_out) ||
+        if (!span(&level->boxes[i],origin,direction,&t_in,&t_out) ||
             t_in >= max_distance) continue;
         item.t_in = t_in;
         item.t_out = t_out;

@@ -35,6 +35,12 @@ static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_ve
     result.vel = mv_vec3_scale(velocity, scale);
     result.on_ground = strike_level_move(&game->runtime.level, &result.pos, &result.vel,
                                          hull.half_width*scale, hull.height*scale, dt);
+    /* Сохраняем контакт только при спуске с опоры. Прыжок не притягиваем. */
+    if(!result.on_ground && game->runtime.player.movement_state.on_ground && velocity.y<0 &&
+       strike_level_snap_down(&game->runtime.level,&result.pos,hull.half_width*scale)){
+        result.vel.y=0;
+        result.on_ground=true;
+    }
     result.pos = mv_vec3_scale(result.pos, STRIKE_PLAYER_UNITS_PER_METER);
     result.vel = mv_vec3_scale(result.vel, STRIKE_PLAYER_UNITS_PER_METER);
     result.ground_normal = result.on_ground ? mv_vec3_make(0.0f, 1.0f, 0.0f) :

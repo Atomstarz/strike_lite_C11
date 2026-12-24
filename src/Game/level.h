@@ -38,6 +38,7 @@ typedef struct strike_level_box {
     strike_aabb box;
     mv_vec3 color; /* RGB in the original 0..255 range. */
     strike_material material;
+    float slope; /* высота на метр вдоль -Z, ноль для обычного блока */
 } strike_level_box;
 
 typedef struct strike_ray_box_hit {
@@ -100,6 +101,9 @@ bool strike_level_add_box(strike_level *level, float center_x, float center_z,
 bool strike_level_add_box_y(strike_level *level, float x0, float y0, float z0,
                             float x1, float y1, float z1,
                             strike_material material, mv_vec3 color);
+bool strike_level_add_ramp(strike_level *level,float x0,float x1,float top_z,float foot_z,
+                           float height,strike_material material,mv_vec3 color);
+bool strike_level_snap_down(const strike_level *level,mv_vec3 *pos,float radius);
 bool strike_level_add_stairs(strike_level *level, float x0, float x1,
                              float z_start, float direction_z, int steps,
                              strike_material material, mv_vec3 color);
