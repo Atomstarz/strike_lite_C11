@@ -120,9 +120,66 @@ static void input_test(void)
     assert(!strike_game_loop_try_buy(&g,1));
     strike_game_loop_destroy(&g);
 }
+/* Сравниваем отдачу в реальном цикле полигона в момент выстрела.
+   Выше 64 FPS каждый кадр содержит не более одного тика. */
+static bool trigger(void *ctx,int button){return button==0 && *(bool*)ctx;}
+static void spray_run(int fps,int id,float reference[20][2])
+{
+    bool firing=false;
+    strike_input_backend input={.context=&firing,.mouse_down=trigger};
+    strike_game_loop g;
+    start(&g,0,&input);
+    strike_game_loop_set_buy_open(&g,true);
+    assert(strike_game_loop_try_buy(&g,id));
+    strike_game_loop_set_buy_open(&g,false);
+    float dt=1.f/(float)fps;
+    for(int i=0;i<7*fps;i++)strike_game_loop_update(&g,dt);
+    assert(g.runtime.match.phase==STRIKE_MATCH_LIVE);
+    firing=true;
+    strike_player *p=&g.runtime.player;
+    strike_weapon *w=strike_player_weapon(p);
+    assert(w->def.automatic && p->current==id);
+    for(int frame=0;frame<3*fps && g.combat.shots_fired<20;frame++){
+        int n=(int)g.combat.shots_fired;
+        strike_game_loop_update(&g,dt);
+        if(g.combat.shots_fired==(unsigned long)n)continue;
+        assert(w->spray_index==n+1);
+        assert(fabsf(g.practice.shot_spread-(w->def.base_spread+
+            fminf((float)n*w->def.spray_inc,w->def.max_spray)))<.00001f);
+        if(fps==64){
+            reference[n][0]=p->punch_pitch;
+            reference[n][1]=p->punch_yaw;
+            printf("Серия %s %d %.5f %.5f %.4f\n",w->def.id,n+1,
+                   (double)p->punch_pitch*57.29578,(double)p->punch_yaw*57.29578,
+                   (double)g.practice.shot_spread);
+        }else{
+            assert(reference[n][0]==p->punch_pitch);
+            assert(reference[n][1]==p->punch_yaw);
+        }
+    }
+    assert(g.combat.shots_fired==20);
+    firing=false;
+    for(int i=0;i<fps/2;i++)strike_game_loop_update(&g,dt);
+    assert(w->spray_index==0);
+    firing=true;
+    for(int i=0;i<fps/16 && g.combat.shots_fired==20;i++)strike_game_loop_update(&g,dt);
+    assert(g.combat.shots_fired==21 && w->last_recoil.x==w->def.pattern[0].x);
+    assert(g.practice.shot_spread==w->def.base_spread);
+    strike_game_loop_destroy(&g);
+}
+
+static void test_spray(void)
+{
+    const int fps[]={64,120,144,240,300,400};
+    for(int id=0;id<2;id++){
+        float ref[20][2]={0};
+        for(size_t i=0;i<sizeof fps/sizeof *fps;i++)spray_run(fps[i],id,ref);
+    }
+}
 int main(void)
 {
     input_test();
+    test_spray();
     full_match();
     score(true);score(false);
     unsigned int result=replay(30);

@@ -205,9 +205,37 @@ static void test_deterministic_semi_auto_recoil(void)
     }
 }
 
+static void test_progressive_recoil(void)
+{
+    strike_weapon_catalog list;
+    strike_weapon_catalog_default(&list);
+    for(size_t i=0;i<list.count;i++){
+        const strike_weapon_def *d=&list.items[i];
+        if(d->melee)continue;
+        strike_weapon w;
+        strike_weapon_init(&w,d,42);
+        for(int n=0;n<d->mag_size;n++){
+            assert(strike_weapon_fire(&w));
+            strike_vec2 raw=d->pattern[n];
+            float vertical=1,horizontal=1;
+            if(d->automatic && d->slot==0 && n>0){
+                vertical=1.12f;
+                if(n>=3){
+                    float t=fminf((float)(n-2)/6,1);
+                    vertical*=1+.20f*t;
+                    horizontal+=.40f*t;
+                }
+            }else if(d->slot==1)vertical+=.04f*(float)(n<3?n:3);
+            assert(fabsf(w.last_recoil.x-raw.x*vertical)<.00001f);
+            assert(fabsf(w.last_recoil.y-raw.y*horizontal)<.00001f);
+            strike_weapon_update(&w,d->interval+.0001f);
+        }
+    }
+}
 int main(void)
 {
     test_default_catalog();
+    test_progressive_recoil();
     test_missing_file_creates_defaults();
     test_custom_file_merges_defaults();
     test_old_config_backup_and_reset();

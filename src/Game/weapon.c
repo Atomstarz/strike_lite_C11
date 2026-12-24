@@ -477,9 +477,17 @@ bool strike_weapon_fire(strike_weapon *weapon)
         index = (size_t)weapon->spray_index;
         if (index >= weapon->def.pattern_count) index = weapon->def.pattern_count - 1u;
         weapon->last_recoil = weapon->def.pattern[index];
-        /* Усиливаем вертикаль лишь в очереди, начиная со второй пули. */
-        if(weapon->def.slot==0 && weapon->def.automatic && weapon->spray_index>0)
-            weapon->last_recoil.x*=1.12f;
+        /* Номер импульса отсчитываем с нуля. Первые три импульса
+           автомата прежние, с четвёртого по девятый растёт амплитуда.
+           Направления и порядок разворотов заданы исходным рисунком. */
+        const int n=weapon->spray_index;
+        if(weapon->def.slot==0 && weapon->def.automatic && n>0){
+            float load=n<=2 ? 0 : fminf(1.f,(float)(n-2)/6.f);
+            weapon->last_recoil.x*=1.12f*(1.f+.20f*load);
+            weapon->last_recoil.y*=1.f+.40f*load;
+        }else if(weapon->def.slot==1 && !weapon->def.melee){
+            weapon->last_recoil.x*=1.f+.04f*(float)(n<3?n:3);
+        }
     } else {
         weapon->last_recoil = (strike_vec2){0.0f, 0.0f};
     }
