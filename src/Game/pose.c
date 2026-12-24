@@ -28,15 +28,16 @@ strike_pose strike_pose_sample(const strike_weapon *w,bool ct,float time,
     p.x=13+sinf(phase)*sway-7*inspect-3*reload-23*slash+e*(ct?3:12);
     p.y=-13+.33f*sinf(time*1.9f)+.52f*cosf(2*phase)*sway-23*lift
         +4*inspect+3*reload+2*slash-.22f*fall;
-    p.z=-37+kick*power*3-5*slash-6*inspect;
-    p.pitch=4+kick*power*5-36*lift+7*reload-11*inspect+15*slash;
+    p.z=-37+kick*power*(w->def.melee?3:3.6f)-5*slash-6*inspect;
+    p.pitch=4+(w->def.melee?kick*5:0)-36*lift+7*reload-11*inspect+15*slash;
     p.yaw=9+inspect*(ct?36:48)+reload*18-42*slash;
     p.roll=(ct?-3:-11)+sway*2*cosf(phase)+(ct?22:-55)*lift+
         inspect*((ct?20:36)*cosf(i*6.283f))+reload*(ct?-30:-48)+slash*70;
     p.drop=hold(r,.22f,.43f,.51f,.69f);
     p.reach=hold(r,.02f,.21f,.7f,.96f);
     p.bolt=kick+(w->empty_reload?hold(r,.72f,.81f,.82f,.9f):0);
-    if(w->def.sound==2)p.bolt+=hold(w->since_shot,.11f,.34f,.4f,.57f);
+    if(w->def.zoom_fov>0 && w->def.interval>0)
+        p.bolt=fmaxf(p.bolt,hold(w->since_shot/w->def.interval,.1f,.36f,.51f,.86f));
     if(w->def.melee && !(w->swings%2)){
         p.x+=slash*29;
         p.yaw+=slash*57;

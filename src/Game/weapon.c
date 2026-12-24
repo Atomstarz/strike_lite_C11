@@ -539,7 +539,9 @@ void strike_weapon_equip(strike_weapon *weapon)
 {
     if (weapon == NULL) return;
     weapon->cadence_credit=0;
-    weapon->cooldown = weapon->def.melee ? 0.25f : 0.35f;
+    /* Смена оружия не сокращает цикл затвора. */
+    if (weapon->def.zoom_fov<=0 || weapon->cooldown<0.35f)
+        weapon->cooldown = weapon->def.melee ? 0.25f : 0.35f;
     weapon->spray_index = 0;
     weapon->since_equip = 0.0f;
     weapon->inspect_timer = -1.0f;

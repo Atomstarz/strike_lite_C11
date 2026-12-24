@@ -330,6 +330,13 @@ static float look_sensitivity(const strike_game_loop *game)
          (game->current_fov / max_float(game->settings.fov, 1.0f)) * game->settings.zoom_sens);
 }
 
+static void exit_scope(strike_game_loop *game)
+{
+    game->runtime.player.scoped=false;
+    game->zoom_t=0;
+    game->current_fov=game->settings.fov;
+}
+
 static void simulate(strike_game_loop *game,float dt,strike_input_frame input_copy,bool captured_at_poll)
 {
     strike_player *player;
@@ -346,6 +353,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         strike_player_alive(player)) toggle_buy(game, !game->buy_open);
 
     if (game->buy_open) {
+        exit_scope(game);
         strike_match_runtime_update(&game->runtime, dt, input_copy.use_held, true, false);
         strike_combat_update(&game->combat, dt);
         update_falls(game,dt);
@@ -376,25 +384,6 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         strike_input_reset_latches(&game->input);
     }
 
-    weapon = strike_player_weapon(player);
-    if (weapon != NULL) {
-        const bool scoped = weapon->def.zoom_fov > 0.0f && input_copy.aim_held &&
-                            !weapon->reloading && strike_player_alive(player);
-        player->scoped = scoped;
-        if (weapon->def.zoom_fov > 0.0f) {
-            game->zoom_t += ((scoped ? 1.0f : 0.0f) - game->zoom_t) * min_float(1.0f, 14.0f * dt);
-            game->current_fov = game->settings.fov +
-                (weapon->def.zoom_fov - game->settings.fov) * game->zoom_t;
-        } else {
-            game->zoom_t = 0.0f;
-            game->current_fov = game->settings.fov;
-        }
-    } else {
-        player->scoped = false;
-        game->zoom_t = 0.0f;
-        game->current_fov = game->settings.fov;
-    }
-
     sensitivity = look_sensitivity(game);
     {
         strike_player_view_input view_input;
@@ -402,6 +391,19 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         view_input.look_y = input_copy.look_y;
         view_input.quiet = input_copy.quiet;
         strike_player_update_view(player, view_input, dt, sensitivity, game->settings.invert_y);
+    }
+
+    /* Таймер оружия уже обновлён. В первый доступный тик точность и
+       скорость движения должны учитывать вернувшуюся оптику. */
+    weapon = strike_player_weapon(player);
+    player->scoped = weapon && weapon->def.zoom_fov>0 && input_copy.aim_held &&
+        weapon->cooldown<=0 && weapon->mag>0 && !weapon->reloading && strike_player_alive(player);
+    if (player->scoped) {
+        game->zoom_t += (1.0f-game->zoom_t)*min_float(1.0f,14.0f*dt);
+        game->current_fov = game->settings.fov +
+            (weapon->def.zoom_fov-game->settings.fov)*game->zoom_t;
+    } else {
+        exit_scope(game);
     }
 
     game->jump_latch = game->jump_latch || input_copy.jump_pressed;
@@ -476,6 +478,12 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
     hp_before_runtime = player->hp;
     strike_match_runtime_update(&game->runtime, dt, input_copy.use_held,
                                 game->buy_open, game->shot_noise);
+    /* Сбрасываем оптику только после расчёта выстрела. Состояние ПКМ
+       остаётся у подсистемы ввода, в том числе при переключении по клику. */
+    weapon = strike_player_weapon(player);
+    if (!weapon || weapon->cooldown>0 || weapon->reloading || !strike_player_alive(player)) {
+        exit_scope(game);
+    }
     if (game->runtime.player.hp + 0.01f < hp_before_runtime)
         emit_audio(game, STRIKE_SOUND_HURT, 0.75f, 1.0f, 0.5f);
     strike_combat_update(&game->combat, dt);

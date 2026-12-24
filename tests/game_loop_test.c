@@ -24,6 +24,88 @@ static bool mouse_pressed_cb(void *ctx, int button) { fake_input *f = ctx; retur
 static void mouse_delta_cb(void *ctx, float *x, float *y) { fake_input *f = ctx; *x = f->dx; *y = f->dy; }
 static void cursor_cb(void *ctx, bool captured) { ((fake_input *)ctx)->captured = captured; }
 
+static void test_scope_cycle(strike_input_backend backend)
+{
+    strike_weapon_catalog list;
+    strike_weapon_catalog_default(&list);
+    sl_expand(&list);
+    const int fps[]={30,64,400};
+    int cases=0;
+    for(size_t id=0;id<list.count;id++){
+        const strike_weapon_def *def=&list.items[id];
+        if(def->zoom_fov<=0)continue;
+        for(int toggle=0;toggle<2;toggle++)for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
+            strike_settings s;
+            strike_settings_default(&s);
+            s.toggle_aim=toggle!=0;
+            s.map=STRIKE_MAP_RANGE;
+            fake_input input={0};
+            backend.context=&input;
+            strike_game_loop g;
+            assert(strike_game_loop_init(&g,&s,&list,NULL,&backend,42,NULL,NULL));
+            assert(strike_game_loop_start_match(&g));
+            strike_game_loop_set_buy_open(&g,true);
+            assert(strike_game_loop_try_buy(&g,(int)id));
+            strike_game_loop_set_buy_open(&g,false);
+            strike_player *p=&g.runtime.player;
+            strike_weapon *w=strike_player_weapon(p);
+            float dt=1.f/(float)fps[k];
+            input.mouse_down[1]=input.mouse_pressed[1]=true;
+            strike_game_loop_update(&g,dt);
+            input.mouse_pressed[1]=false;
+            input.mouse_down[1]=!toggle;
+            for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+            assert(p->scoped && fabsf(g.current_fov-def->zoom_fov)<.01f);
+            for(int cancel=0;cancel<2;cancel++){
+                input.mouse_pressed[0]=input.mouse_down[0]=true;
+                strike_game_loop_update(&g,dt);
+                input.mouse_pressed[0]=input.mouse_down[0]=false;
+                assert(w->mag==def->mag_size-1-cancel);
+                assert(!p->scoped && g.current_fov==s.fov && g.zoom_t==0);
+                if(!cancel)assert(fabsf(g.practice.shot_spread-def->base_spread)<.0001f);
+                if(cancel){
+                    input.mouse_down[1]=false;
+                    input.mouse_pressed[1]=toggle!=0;
+                    strike_weapon_equip(w);
+                }
+                int ticks=0;
+                do {
+                    assert(!p->scoped);
+                    strike_game_loop_update(&g,dt);
+                    input.mouse_pressed[1]=false;
+                    assert(++ticks<fps[k]*3);
+                } while(w->cooldown>0);
+                assert(fabsf((float)ticks*dt-def->interval)<dt+.0001f);
+                assert(p->scoped==!cancel);
+            }
+            w->mag=1;
+            input.mouse_down[1]=input.mouse_pressed[1]=true;
+            strike_game_loop_update(&g,dt);
+            assert(p->scoped);
+            input.mouse_pressed[1]=false;
+            input.mouse_pressed[0]=true;
+            strike_game_loop_update(&g,dt);
+            input.mouse_pressed[0]=false;
+            assert(!p->scoped && w->mag==0);
+            for(int i=0;i<2*fps[k];i++)strike_game_loop_update(&g,dt);
+            assert(!p->scoped && w->cooldown==0);
+            input.pressed[s.keys[STRIKE_ACT_RELOAD]]=true;
+            strike_game_loop_update(&g,dt);
+            input.pressed[s.keys[STRIKE_ACT_RELOAD]]=false;
+            assert(w->reloading);
+            for(int i=0;w->reloading;i++){
+                assert(!p->scoped && i<6*fps[k]);
+                strike_game_loop_update(&g,dt);
+            }
+            assert(p->scoped && w->mag>0);
+            strike_game_loop_destroy(&g);
+            cases++;
+        }
+    }
+    assert(cases>=18);
+    printf("Оптика — %d проверок цикла затвора\n",cases);
+}
+
 static void test_range_cadence(strike_input_backend backend)
 {
     strike_weapon_catalog list;
@@ -245,6 +327,7 @@ int main(void)
     assert(game.runtime.enemies[0].hp>0 && game.runtime.player.hp==100);
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
+    test_scope_cycle(backend);
     test_range_cadence(backend);
     test_stops(backend);
     test_rebound_movement(backend);

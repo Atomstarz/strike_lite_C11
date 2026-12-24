@@ -276,6 +276,21 @@ static void range_feedback(const strike_game_loop *game,Font font)
         (Vector2){33,173},15,.3f,!f->has_shot?LIGHTGRAY:f->moving_shot?amber:teal);
 }
 
+static void draw_scope(int width, int height)
+{
+    if (width<2 || height<2) return;
+    const Vector2 center={(float)width*.5f,(float)height*.5f};
+    const float radius=.92f*fminf(center.x,center.y);
+    const Color ink={8,10,12,255};
+    DrawRing(center,radius,hypotf(center.x,center.y)+2,0,360,128,BLACK);
+    DrawRing(center,radius-3,radius,0,360,128,(Color){0,0,0,145});
+    /* Ось камеры проходит между пикселями при чётном размере окна. */
+    int dx=2-width%2, dy=2-height%2;
+    int x=(width-dx)/2, y=(height-dy)/2, r=(int)radius;
+    DrawRectangle(x,height/2-r,dx,2*r+height%2,ink);
+    DrawRectangle(width/2-r,y,2*r+width%2,dy,ink);
+}
+
 static void draw_hud(const strike_game_loop *game, const strike_net *network)
 {
     const strike_match_runtime *runtime = &game->runtime;
@@ -291,6 +306,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
     char line[256],buy[32],use[32],quiet[32],duck[32];
     const int *keys=game->settings.keys;
 
+    if (player->scoped) draw_scope(width,height);
     DrawRectangle(0, 0, width, 54, (Color){7, 10, 15, 190});
     (void)snprintf(line, sizeof(line), "STRIKE LITE   %s   %d : %d   ROUND %d",
         phase_name(runtime->match.phase), attack_score, defend_score, runtime->match.round_no);
@@ -351,10 +367,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         DrawText(line, width - 260, height - 44, 22, (Color){240, 220, 170, 255});
     }
 
-    if (player->scoped) {
-        DrawRectangle(width / 2 - 1, 0, 2, height, (Color){10, 10, 10, 220});
-        DrawRectangle(0, height / 2 - 1, width, 2, (Color){10, 10, 10, 220});
-    } else {
+    if (!player->scoped && weapon && weapon->def.zoom_fov<=0) {
         sl_reticle(&game->settings,width/2,height/2,strike_player_spread_degrees(player));
     }
 

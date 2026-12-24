@@ -27,7 +27,11 @@ int main(void)
             strike_weapon_update(&w,.21f);
             assert(fabsf(strike_pose_sample(&w,true,0,0,0,0).spin-180)<.1f);
         } else {
-            assert(strike_pose_sample(&w,true,0,0,0,0).flash>0);
+            strike_pose kick=strike_pose_sample(&w,true,0,0,0,0);
+            assert(kick.flash>0 && kick.z>a.z);
+            assert(kick.pitch==a.pitch && kick.y==a.y);
+            strike_weapon_update(&w,.15f);
+            assert(strike_pose_sample(&w,true,0,0,0,0).z<kick.z);
             strike_weapon_update(&w,2);
             assert(strike_weapon_start_reload(&w));
             strike_weapon_update(&w,w.def.reload_time*.5f);
