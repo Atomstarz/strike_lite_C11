@@ -332,7 +332,7 @@ if(NOT MSVC)
     target_link_libraries(strike_combat PUBLIC m)
 endif()
 
-add_library(strike_game_loop STATIC src/Game/console.c src/Game/game_loop.c src/Game/duel.c src/Game/fall.c)
+add_library(strike_game_loop STATIC src/Game/rating.c src/Game/console.c src/Game/game_loop.c src/Game/duel.c src/Game/fall.c)
 target_include_directories(strike_game_loop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(strike_game_loop PUBLIC strike_input strike_combat strike_match_runtime)
 if(NOT MSVC)

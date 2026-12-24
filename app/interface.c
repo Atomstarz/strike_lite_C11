@@ -409,12 +409,15 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
                 const char *result=m->match_winner<0?"Ничья":m->match_winner==(int)m->player_team?"Победа":"Поражение";
                 label(&c,82,199,34,light,TextFormat("%s    %d : %d",result,
                     attack?m->score_attack:m->score_defend,attack?m->score_defend:m->score_attack));
+                if(g->rating.active)label(&c,82,246,19,accent,g->rating.save_error?
+                    "Ошибка записи rating.cfg":TextFormat("Elo %d   (%+d)",g->rating.points,g->rating.delta));
             }else label(&c,82,199,34,light,ended?"Матч завершён":"Пауза");
             if(button(&c,82,283,415,64,ended?"Сыграть снова":"Продолжить",true)){
                 if(ended)launch(&c,g,g->runtime.level.map_id);
                 else strike_game_loop_set_paused(g,false);
             }
             if(!u->network && button(&c,82,364,415,59,"Главное меню",false)){
+                strike_leave_ranked(g);
                 g->state=STRIKE_GAME_LOOP_MENU;
                 strike_input_set_captured(&g->input,false);
             }
@@ -437,6 +440,14 @@ void sl_ui_draw(sl_ui *u,strike_game_loop *g,Shader hand,int width,int height,
                 g->runtime.box_economy=!g->runtime.box_economy;
             if(button(&c,574,280,367,59,g->runtime.compact?"Короткая карта":"Обычная карта",g->runtime.compact))
                 g->runtime.compact=!g->runtime.compact;
+            DrawRectangle(552,389,412,158,ink);
+            label(&c,574,405,18,accent,"ЛОКАЛЬНЫЙ РЕЙТИНГ С БОТАМИ");
+            if(button(&c,574,445,367,59,g->rating.invalid?"Проверьте rating.cfg":
+                    TextFormat("Матч 5 на 5    /    Elo %d",g->rating.points),false) && !g->rating.invalid){
+                g->rating.active=true;
+                launch(&c,g,STRIKE_MAP_BOXES);
+            }
+            label(&c,574,514,15,light,"Короткая карта, платная закупка");
         }
     }
     if(u->message_time>0){

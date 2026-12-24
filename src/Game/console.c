@@ -14,7 +14,7 @@ bool strike_command(strike_game_loop *g,const char *line,char *out,size_t cap)
 {
     if(!out || !cap)return false;
     *out=0;
-    if(!g || !line || g->runtime.duel || g->state!=STRIKE_GAME_LOOP_PLAYING)
+    if(!g || !line || g->rating.active || g->runtime.duel || g->state!=STRIKE_GAME_LOOP_PLAYING)
         return reply(out,cap,"Доступно только в локальной игре");
     char key[32],arg[32],extra;
     int n=sscanf(line,"%31s %31s %c",key,arg,&extra);

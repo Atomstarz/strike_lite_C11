@@ -8,6 +8,7 @@
 #include "Engine/audio.h"
 #include "Game/combat.h"
 #include "Game/fall.h"
+#include "Game/rating.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,6 +31,11 @@ typedef struct strike_range_feedback {
 } strike_range_feedback;
 
 typedef struct strike_game_loop {
+    strike_rating rating;
+    struct {
+        bool saved,compact,paid,stats;
+        float recoil,spread,move,punch;
+    } practice_backup;
     strike_range_feedback practice;
     sl_fall fallen[STRIKE_MATCH_MAX_BOTS];
     strike_settings settings;
@@ -66,6 +72,7 @@ bool strike_game_loop_init(strike_game_loop *game,
                            uint64_t random_seed,
                            strike_runtime_event_fn event_callback,
                            void *event_context);
+void strike_leave_ranked(strike_game_loop *game);
 void strike_game_loop_destroy(strike_game_loop *game);
 bool strike_game_loop_start_match(strike_game_loop *game);
 void strike_game_loop_update(strike_game_loop *game, float dt);

@@ -396,6 +396,8 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         DrawText(TextFormat("%d",us),width/2-41,64,21,SKYBLUE);
         DrawText("vs",width/2-10,65,18,WHITE);
         DrawText(TextFormat("%d",them),width/2+27,64,21,ORANGE);
+        if(game->rating.active)
+            DrawText(TextFormat("ELO %d   /   BOTS %d",game->rating.points,game->rating.opponent),20,92,16,ORANGE);
         if(runtime->match.phase==STRIKE_MATCH_FREEZE)
             DrawText(TextFormat("[%s] LOADOUT   /   64 TICK",strike_input_key_name(keys[STRIKE_ACT_BUY],buy,sizeof buy)),20,67,16,DARKGRAY);
         if(runtime->match.phase==STRIKE_MATCH_LIVE && game->settings.show_hints && player->hp>0 && weapon && !weapon->def.melee){
@@ -556,7 +558,11 @@ int main(int argc, char **argv)
     TraceLog(LOG_INFO, "Offline: ./strike_lite | Host: ./strike_lite --host [port] | Join: ./strike_lite --join host:port");
     sl_ui_init(&ui,&game);
     ui.network=network_enabled;
-    bool start_boxes=argc>1 && strcmp(argv[1],"--boxes")==0;
+    strike_rating_load(&game.rating,"rating.cfg");
+    game.rating.active=argc>1 && !strcmp(argv[1],"--ranked");
+    if(game.rating.active && game.rating.invalid)
+        TraceLog(LOG_ERROR,"Cannot read rating.cfg");
+    bool start_boxes=game.rating.active || (argc>1 && strcmp(argv[1],"--boxes")==0);
     if(start_boxes){
         game.runtime.settings.map=STRIKE_MAP_BOXES;
         for(int i=2;i<argc;i++){
@@ -589,7 +595,7 @@ int main(int argc, char **argv)
         const strike_net_state *remote_network_state = NULL;
         ui.message_time-=dt;
         bool consumed=false;
-        if(!network_enabled && !ui.page && !game.buy_open &&
+        if(!network_enabled && !game.rating.active && !ui.page && !game.buy_open &&
            game.state==STRIKE_GAME_LOOP_PLAYING && console_input(&console,&game)){
             consumed=true;
         }else if(ui.page==3){
@@ -599,7 +605,15 @@ int main(int argc, char **argv)
             }
         }else if(ui.page && IsKeyPressed(KEY_ESCAPE))ui.page=0;
         else if(game.state!=STRIKE_GAME_LOOP_MENU && !ui.page)strike_game_loop_update(&game, dt);
-        if(game.state==STRIKE_GAME_LOOP_MATCH_OVER)strike_input_set_captured(&game.input,false);
+        if(game.state==STRIKE_GAME_LOOP_MATCH_OVER){
+            strike_input_set_captured(&game.input,false);
+            if(game.rating.active && !game.rating.settled){
+                const strike_match_session *m=&game.runtime.match;
+                float score=m->match_winner<0?.5f:m->match_winner==(int)m->player_team?1.f:0.f;
+                if(!strike_rating_finish(&game.rating,"rating.cfg",score))
+                    TraceLog(LOG_ERROR,"Cannot save rating.cfg");
+            }
+        }
         if (network_enabled) {
             const strike_player *local_player = &game.runtime.player;
             const strike_match_session *match = &game.runtime.match;

@@ -133,10 +133,59 @@ void strike_game_loop_destroy(strike_game_loop *game)
     memset(game, 0, sizeof(*game));
 }
 
+void strike_leave_ranked(strike_game_loop *g)
+{
+    if(!g || !g->rating.active)return;
+    g->rating.active=false;
+    if(!g->practice_backup.saved)return;
+    strike_player *p=&g->runtime.player;
+    p->recoil_scale=g->practice_backup.recoil;
+    p->base_scale=g->practice_backup.spread;
+    p->move_scale=g->practice_backup.move;
+    p->hurt_scale=g->practice_backup.punch;
+    g->runtime.compact=g->practice_backup.compact;
+    g->runtime.box_economy=g->practice_backup.paid;
+    g->show_ballistics=g->practice_backup.stats;
+    g->practice_backup.saved=false;
+}
+
 bool strike_game_loop_start_match(strike_game_loop *game)
 {
-    if (game == NULL || !game->initialized || !strike_match_runtime_start(&game->runtime))
-        return false;
+    if (!game || !game->initialized)return false;
+    strike_rating *rating=&game->rating;
+    if(rating->active){
+        if(rating->invalid || game->runtime.settings.map!=STRIKE_MAP_BOXES || game->runtime.duel)
+            return false;
+        rating->settled=rating->save_error=false;
+        rating->delta=0;
+        rating->opponent=((rating->points+125)/250)*250;
+        if(!game->practice_backup.saved){
+            const strike_player *before=&game->runtime.player;
+            game->practice_backup.saved=true;
+            game->practice_backup.recoil=before->recoil_scale;
+            game->practice_backup.spread=before->base_scale;
+            game->practice_backup.move=before->move_scale;
+            game->practice_backup.punch=before->hurt_scale;
+            game->practice_backup.compact=game->runtime.compact;
+            game->practice_backup.paid=game->runtime.box_economy;
+            game->practice_backup.stats=game->show_ballistics;
+        }
+        game->runtime.box_economy=true;
+        game->runtime.compact=true;
+        game->show_ballistics=false;
+        strike_player *p=&game->runtime.player;
+        p->base_scale=p->move_scale=p->recoil_scale=1;
+        p->hurt_scale=.15f;
+    }
+    if(!strike_match_runtime_start(&game->runtime))return false;
+    if(rating->active){
+        for(size_t i=0;i<game->runtime.enemy_count;i++){
+            strike_enemy *bot=&game->runtime.enemies[i];
+            float skill=bot->team==(int)game->runtime.match.player_team ?
+                1.0f : .65f+.00035f*(float)rating->opponent;
+            strike_enemy_set_skill(bot,skill);
+        }
+    }
     if(!game->original_rate)game->original_rate=game->runtime.player.movement.config.tick_rate;
     game->runtime.player.movement.config.tick_rate=game->runtime.level.map_id==STRIKE_MAP_BOXES ? 64 : game->original_rate;
     game->box_time=0;
