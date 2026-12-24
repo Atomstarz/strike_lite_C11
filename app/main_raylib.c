@@ -205,6 +205,36 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     }
 }
 
+static void range_feedback(const strike_game_loop *game,Font font)
+{
+    const strike_player *p=&game->runtime.player;
+    const strike_weapon *w=strike_player_weapon_const(p);
+    if(!w || w->def.melee || p->scoped || !game->settings.show_hints)return;
+    const strike_range_feedback *f=&game->practice;
+    mv_weapon_speed spec=strike_weapon_movement_speed(&w->def);
+    bool steady=mv_system_is_accurate(&p->movement,&p->movement_state,&spec,p->scoped);
+    float speed=mv_speed2d(p->movement_state.vel);
+    const Color teal={93,225,182,255},amber={255,190,92,255};
+    const Color status=steady?teal:amber;
+    DrawRectangle(18,70,308,130,(Color){9,18,28,219});
+    DrawRectangle(18,70,3,130,status);
+    DrawTextEx(font,!p->on_ground?"В ВОЗДУХЕ":steady?"БЕЗ ШТРАФА ЗА СКОРОСТЬ":"В ДВИЖЕНИИ",
+               (Vector2){33,82},16,.4f,status);
+    DrawRectangle(34,110,274,5,(Color){65,79,94,255});
+    float ratio=spec.max_speed>0 ? speed/spec.max_speed : 0;
+    DrawRectangle(34,110,(int)(274*fminf(1,ratio)),5,status);
+    DrawRectangle(34+(int)(274*p->movement.config.accuracy_threshold),106,2,13,WHITE);
+    DrawTextEx(font,TextFormat("%.2f м/с    /    порог %.2f м/с",(double)strike_player_speed2d(p),
+        (double)(spec.max_speed*p->movement.config.accuracy_threshold/STRIKE_PLAYER_UNITS_PER_METER)),
+        (Vector2){33,124},15,.3f,RAYWHITE);
+    const char *stop=f->last_stop_ms>0?TextFormat("%s   %.0f мс",
+        f->last_counter?"Контрстрейф":"Отпускание",(double)f->last_stop_ms):"Разгонитесь и остановитесь";
+    DrawTextEx(font,stop,(Vector2){33,148},16,.3f,RAYWHITE);
+    DrawTextEx(font,!f->has_shot?"Первый выстрел не сделан":f->moving_shot?
+        "Выстрел со штрафом движения":"Выстрел без штрафа движения",
+        (Vector2){33,173},15,.3f,!f->has_shot?LIGHTGRAY:f->moving_shot?amber:teal);
+}
+
 static void draw_hud(const strike_game_loop *game, const strike_net *network)
 {
     const strike_match_runtime *runtime = &game->runtime;
@@ -510,6 +540,7 @@ int main(int argc, char **argv)
         draw_hud(&game, network_enabled ? &network : NULL);
         if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open &&
            (game.runtime.match.phase==STRIKE_MATCH_LIVE || game.runtime.match.phase==STRIKE_MATCH_FREEZE)){
+            if(game.runtime.level.map_id==STRIKE_MAP_RANGE)range_feedback(&game,ui.font);
             int at=strike_near_drop(&game.runtime);
             if(at>=0){
                 const strike_drop *d=&game.runtime.drops[at];

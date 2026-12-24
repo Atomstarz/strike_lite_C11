@@ -22,7 +22,14 @@ typedef enum strike_game_loop_state {
     STRIKE_GAME_LOOP_MATCH_OVER
 } strike_game_loop_state;
 
+typedef struct strike_range_feedback {
+    int braking_ticks;
+    float last_stop_ms;
+    bool last_counter, counter, has_shot, moving_shot, wall;
+} strike_range_feedback;
+
 typedef struct strike_game_loop {
+    strike_range_feedback practice;
     strike_settings settings;
     strike_match_runtime runtime;
     strike_input input;

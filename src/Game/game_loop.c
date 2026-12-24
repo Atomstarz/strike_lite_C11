@@ -41,6 +41,7 @@ static mv_move_result loop_move_character(void *context, mv_vec3 position, mv_ve
                                                mv_vec3_make(0.0f, 0.0f, 0.0f);
     result.hit_wall = fabsf(result.pos.x - (old_position.x + velocity.x * dt)) > 1.0e-3f ||
                       fabsf(result.pos.z - (old_position.z + velocity.z * dt)) > 1.0e-3f;
+    game->practice.wall=result.hit_wall;
     result.hit_ceiling = velocity.y > 0.0f && result.vel.y == 0.0f;
     return result;
 }
@@ -131,6 +132,7 @@ bool strike_game_loop_start_match(strike_game_loop *game)
         return false;
     game->state = STRIKE_GAME_LOOP_PLAYING;
     game->buy_open = false;
+    game->practice=(strike_range_feedback){0};
     game->fixed_accumulator = 0.0f;
     game->jump_latch = false;
     strike_combat_init(&game->combat, game->random_seed ^ UINT64_C(0xA0761D6478BD642F));
@@ -202,6 +204,40 @@ void strike_game_loop_set_input_backend(strike_game_loop *game,
 const strike_input_frame *strike_game_loop_input(const strike_game_loop *game)
 {
     return game != NULL ? strike_input_get_frame(&game->input) : NULL;
+}
+
+/* Измеряем от первого тика торможения до исчезновения штрафа движения.
+   Остановка у стены и приземление не считаются результатом упражнения. */
+static void measure_stop(strike_game_loop *game,const mv_input_state *in,
+                         mv_vec3 before,bool grounded)
+{
+    strike_player *p=&game->runtime.player;
+    strike_range_feedback *f=&game->practice;
+    const strike_weapon *w=strike_player_weapon_const(p);
+    if(f->wall || !grounded || !p->on_ground || !w || w->def.melee){
+        f->braking_ticks=0;
+        return;
+    }
+    mv_weapon_speed spec=strike_weapon_movement_speed(&w->def);
+    float max=p->scoped && spec.max_speed_scoped>0 ? spec.max_speed_scoped : spec.max_speed;
+    float speed=mv_speed2d(before);
+    float x=(float)in->right-(float)in->left,z=(float)in->forward-(float)in->back;
+    float c=cosf(p->yaw),s=sinf(p->yaw);
+    float along=(x*c+z*s)*before.x+(x*s-z*c)*before.z;
+    bool counter=along < -.5f*speed;
+    if(speed<=p->movement.config.accuracy_threshold*max ||
+       (!counter && (x!=0 || z!=0)) || mv_speed2d(p->movement_state.vel)>=speed){
+        f->braking_ticks=0;
+        return;
+    }
+    if(!f->braking_ticks)f->counter=false;
+    f->counter|=counter;
+    ++f->braking_ticks;
+    if(mv_system_is_accurate(&p->movement,&p->movement_state,&spec,p->scoped)){
+        f->last_stop_ms=1000.f*(float)f->braking_ticks*strike_player_tick_dt(p);
+        f->last_counter=f->counter;
+        f->braking_ticks=0;
+    }
 }
 
 void strike_game_loop_update(strike_game_loop *game, float dt)
@@ -310,7 +346,11 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     while (game->fixed_accumulator >= strike_player_tick_dt(player) &&
            fixed_steps < GAME_LOOP_MAX_FIXED_STEPS) {
         const mv_input_state move_input = make_movement_input(&input_copy, game->jump_latch);
+        mv_vec3 before=player->movement_state.vel;
+        bool grounded=player->on_ground;
         (void)strike_player_tick(player, &move_input, &world, -1.0f);
+        if(game->runtime.level.map_id==STRIKE_MAP_RANGE)
+            measure_stop(game,&move_input,before,grounded);
         game->jump_latch = false;
         game->fixed_accumulator -= strike_player_tick_dt(player);
         ++fixed_steps;
@@ -339,6 +379,12 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
                     } else {
                         if (weapon->def.sound == 1) shot_sound = STRIKE_SOUND_RIFLE_SHOT;
                         else if (weapon->def.sound == 2) shot_sound = STRIKE_SOUND_SNIPER_SHOT;
+                        if(game->runtime.level.map_id==STRIKE_MAP_RANGE){
+                            mv_weapon_speed spec=strike_weapon_movement_speed(&weapon->def);
+                            game->practice.has_shot=true;
+                            game->practice.moving_shot=!mv_system_is_accurate(&player->movement,
+                                &player->movement_state,&spec,player->scoped);
+                        }
                         combat_result = strike_combat_fire(&game->combat, &game->runtime,
                                                            strike_player_spread_degrees(player));
                     }

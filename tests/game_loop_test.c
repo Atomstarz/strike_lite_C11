@@ -111,6 +111,49 @@ static void test_rebound_movement(strike_input_backend backend)
     }
 }
 
+static void test_stops(strike_input_backend b)
+{
+    const int fps[]={30,60,120,144,240};
+    float reference[2]={0};
+    for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
+        for(int counter=0;counter<2;counter++){
+            fake_input f={0};
+            b.context=&f;
+            strike_settings s;
+            strike_settings_default(&s);
+            s.map=STRIKE_MAP_RANGE;
+            strike_game_loop g;
+            assert(strike_game_loop_init(&g,&s,NULL,NULL,&b,42,NULL,NULL));
+            assert(strike_game_loop_start_match(&g));
+            strike_player_give_weapon(&g.runtime.player,0);
+            float dt=1.f/(float)fps[k];
+            f.down['D']=true;
+            for(int i=0;i<fps[k]-1;i++)strike_game_loop_update(&g,dt);
+            f.mouse_down[0]=true;
+            strike_game_loop_update(&g,dt);
+            assert(g.practice.has_shot && g.practice.moving_shot);
+            f.mouse_down[0]=false;
+            f.down['D']=false;
+            f.down['A']=counter!=0;
+            for(int i=0;i<fps[k] && !g.practice.last_stop_ms;i++)strike_game_loop_update(&g,dt);
+            assert(g.practice.last_stop_ms>0 && g.practice.last_counter==(counter!=0));
+            if(!k)reference[counter]=g.practice.last_stop_ms;
+            assert(reference[counter]==g.practice.last_stop_ms);
+            f.down['A']=false;
+            for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+            f.mouse_down[0]=true;
+            strike_game_loop_update(&g,dt);
+            assert(!g.practice.moving_shot && g.combat.shots_fired==2);
+            assert(strike_game_loop_start_match(&g));
+            assert(!g.practice.has_shot && !g.practice.last_stop_ms);
+            strike_game_loop_destroy(&g);
+        }
+    }
+    assert(reference[1]<reference[0]);
+    printf("АК, 30–240 FPS, отпускание %.3f мс, контрстрейф %.3f мс\n",
+           (double)reference[0],(double)reference[1]);
+}
+
 int main(void)
 {
     strike_game_loop game;
@@ -202,6 +245,7 @@ int main(void)
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
     test_range_cadence(backend);
+    test_stops(backend);
     test_rebound_movement(backend);
     /* Сохранённая раскладка должна работать и при новом запуске. */
     memset(&fake,0,sizeof fake);
