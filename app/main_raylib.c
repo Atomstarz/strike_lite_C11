@@ -105,17 +105,29 @@ static void on_runtime_event(void *context, const strike_runtime_event *event)
         TraceLog(LOG_INFO, "Bot %d died", event->target_id);
 }
 
+/* Устойчивый порядок по слоту. После гибели союзника берём следующего. */
+static const strike_enemy *follow_ally(const strike_match_runtime *r)
+{
+    if(r->level.map_id!=STRIKE_MAP_BOXES || strike_player_alive(&r->player))return NULL;
+    for(size_t i=0;i<r->enemy_count;i++){
+        const strike_enemy *e=&r->enemies[i];
+        if(e->team==(int)r->match.player_team && strike_enemy_alive(e))return e;
+    }
+    return NULL;
+}
+
 static Camera3D make_camera(const strike_game_loop *game)
 {
     const strike_player *player = &game->runtime.player;
-    const mv_vec3 eye = strike_player_eye_position(player);
-    const mv_vec3 direction = strike_player_aim_direction(player);
+    const strike_enemy *ally=follow_ally(&game->runtime);
+    const mv_vec3 eye=ally ? strike_enemy_eye_position(ally) : strike_player_eye_position(player);
+    const mv_vec3 direction=ally ? strike_enemy_forward(ally) : strike_player_aim_direction(player);
     Camera3D camera;
     memset(&camera, 0, sizeof(camera));
     camera.position = to_vector3(eye);
     camera.target = to_vector3(mv_vec3_add(eye, mv_vec3_scale(direction, 2.0f)));
     camera.up = (Vector3){0.0f, 1.0f, 0.0f};
-    camera.fovy = game->current_fov;
+    camera.fovy = ally ? game->settings.fov : game->current_fov;
     camera.projection = CAMERA_PERSPECTIVE;
     return camera;
 }
@@ -129,6 +141,7 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     strike_draw_level(level,surface);
     if(level->map_id==STRIKE_MAP_BOXES){
         BeginShaderMode(surface);
+        const strike_enemy *spectated=follow_ally(runtime);
         int near=strike_near_drop(runtime);
         for(int j=0;j<STRIKE_DROP_CAP;j++){
             const strike_drop *d=&runtime->drops[j];
@@ -136,7 +149,7 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         }
         for(i=0;i<runtime->enemy_count;i++){
             const strike_enemy *e=&runtime->enemies[i];
-            if(!strike_enemy_alive(e))continue;
+            if(e==spectated || !strike_enemy_alive(e))continue;
             bool ally=e->team==(int)runtime->match.player_team;
             for(int part=0;part<2;part++){
                 strike_aabb box=strike_enemy_bounds(e,part!=0);
@@ -315,6 +328,13 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         DrawText(line, width / 2 - 32, 68, 24, (Color){245, 220, 165, 255});
     }
 
+    if(boxes && !strike_player_alive(player)){
+        const strike_enemy *ally=follow_ally(runtime);
+        DrawRectangle(width/2-170,height-64,340,44,(Color){7,10,15,222});
+        DrawText(ally ? TextFormat("SPECTATING    ALLY %d    HP %d",ally->id,(int)ceilf(ally->hp)) :
+            "TEAM ELIMINATED",width/2-149,height-51,18,SKYBLUE);
+        return;
+    }
     DrawRectangle(18, height - 76, 310, 58, (Color){7, 10, 15, 200});
     (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d", (int)fmaxf(player->hp, 0.0f), (int)player->armor);
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
@@ -602,7 +622,7 @@ int main(int argc, char **argv)
             else strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
         }
         draw_hud(&game, network_enabled ? &network : NULL);
-        if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open &&
+        if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open && strike_player_alive(player) &&
            (game.runtime.match.phase==STRIKE_MATCH_LIVE || game.runtime.match.phase==STRIKE_MATCH_FREEZE)){
             if(game.runtime.level.map_id==STRIKE_MAP_RANGE)range_feedback(&game,ui.font);
             int at=strike_near_drop(&game.runtime);
