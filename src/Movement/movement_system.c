@@ -118,6 +118,7 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
     duck.height = c->duck_height;
     ++state->tick;
     if(input->climbing){
+        state->rise_fraction=state->rise_seconds=0;
         state->jump_buffer=state->land_ticks=state->ground_ticks=state->air_ticks=0;
         state->air_lift=state->land_pending=false;
         mv_vec3 velocity=input->climb_velocity;
@@ -135,29 +136,44 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
         return ev;
     }
 
-    /* 1. Crouch handling. */
-    if (state->on_ground) {
-        if (input->crouch_held) state->ducked = true;
-        else if (state->ducked && world->is_free(world->context, state->pos, stand)) state->ducked = false;
-    } else {
-        if (input->crouch_held && !state->ducked) {
-            mv_vec3 lifted = state->pos;
-            lifted.y += c->crouch_jump_lift;
-            state->ducked = true;
-            if (!state->air_lift && world->is_free(world->context, lifted, duck)) {
-                state->pos = lifted;
-                state->air_lift = true;
-            }
-        } else if (!input->crouch_held && state->ducked) {
-            mv_vec3 lowered = state->pos;
-            if (state->air_lift) lowered.y -= c->crouch_jump_lift;
-            if (world->is_free(world->context, lowered, stand)) {
-                state->pos = lowered;
-                state->ducked = false;
-                state->air_lift = false;
+    /* Нагрузка считается в тиках симуляции. Первое короткое приседание свободно. */
+    if(input->crouch_held){
+        if(!state->ducked || state->rise_fraction>0)
+            state->duck_load=minf(1, state->duck_load+.40f);
+        state->duck_seconds=minf(15,state->duck_seconds+dt);
+        state->rise_fraction=state->rise_seconds=0;
+        if(!state->on_ground && !state->ducked && !state->air_lift){
+            mv_vec3 lifted=state->pos;
+            lifted.y+=c->crouch_jump_lift;
+            if(world->is_free(world->context,lifted,duck)){
+                state->pos=lifted;
+                state->air_lift=true;
             }
         }
+        state->ducked=true;
+    }else if(state->ducked){
+        mv_vec3 feet=state->pos;
+        if(state->air_lift)feet.y-=c->crouch_jump_lift;
+        if(world->is_free(world->context,feet,stand)){
+            if(state->rise_seconds==0){
+                float repeated=clampf((state->duck_load-.4f)/.6f,0,1);
+                float sustained=clampf((state->duck_seconds-8)/7,0,1);
+                state->rise_seconds=.32f*maxf(repeated,sustained);
+            }
+            if(state->air_lift){
+                state->pos=feet;
+                state->air_lift=false;
+            }
+            state->rise_fraction+=dt/maxf(dt,state->rise_seconds);
+            if(state->rise_fraction>=1){
+                state->ducked=false;
+                state->rise_fraction=state->rise_seconds=state->duck_seconds=0;
+            }
+        }
+    }else{
+        state->duck_load=maxf(0,state->duck_load-dt*.65f);
     }
+    duck.height+=(stand.height-duck.height)*state->rise_fraction;
 
     /* 2. Tick counters and buffered jump. */
     was_ground = state->on_ground;

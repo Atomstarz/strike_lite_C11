@@ -245,12 +245,59 @@ static void test_determinism(void) {
     assert(first == second);
 }
 
+static bool low_roof(void *ctx,mv_vec3 pos,mv_hull h)
+{
+    (void)ctx;(void)pos;
+    return h.height<=55;
+}
+
+static void test_stance(int rate)
+{
+    mv_config c=mv_config_default();
+    c.tick_rate=(float)rate;
+    mv_system sys;
+    mv_system_init(&sys,&c);
+    test_world ctx={0};
+    mv_world world;
+    world_init(&world,&ctx);
+    mv_state s=grounded_state();
+    mv_input_state in={0};
+    for(int pass=0;pass<4;pass++){
+        in.crouch_held=true;
+        int hold=(pass==2 ? 15*rate : rate/8);
+        for(int i=0;i<hold;i++)mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+        assert(s.ducked);
+        in.crouch_held=false;
+        if(pass==2){
+            world.is_free=low_roof;
+            for(int i=0;i<rate;i++)mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+            assert(s.ducked && s.rise_fraction==0);
+            world.is_free=test_is_free;
+        }
+        int ticks=0;
+        while(s.ducked && ticks<rate){
+            float before=s.rise_fraction;
+            mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+            assert(!s.ducked || s.rise_fraction>before);
+            ticks++;
+        }
+        assert(!s.ducked);
+        if(pass==0 || pass==3)assert(ticks==1);
+        if(pass==1)assert(ticks>rate/6);
+        if(pass==2){
+            assert(fabsf((float)ticks/(float)rate-.32f)<1.01f/(float)rate);
+            for(int i=0;i<rate*2;i++)mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+        }
+        printf("Приседание %d Гц, цикл %d, подъём %d тиков\n",rate,pass+1,ticks);
+    }
+}
 int main(void) {
     const mv_config config = mv_config_default();
     const mv_weapon_speed_def *ak = mv_find_weapon_speed("ak47");
     assert(ak != NULL && ak->max_speed == 215.0f);
     printf("Strike Lite C11 movement core: tickrate %.0f Hz (dt %.6f s)\n",
            config.tick_rate, 1.0f / config.tick_rate);
+    test_stance(64);test_stance(128);
     test_acceleration();
     test_jump();
     test_accuracy_and_geometry();

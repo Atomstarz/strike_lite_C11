@@ -51,6 +51,8 @@ typedef struct mv_state {
     mv_vec3 pos, vel;
     float yaw;
     bool on_ground, ducked, air_lift;
+    /* Секунды удержания, нагрузка и доля подъёма от 0 до 1. */
+    float duck_seconds, duck_load, rise_fraction, rise_seconds;
     int ground_ticks, air_ticks, land_ticks;
     bool land_pending;
     int bhop_chain, jump_cooldown, jump_buffer, jump_throw_ticks;

@@ -199,8 +199,9 @@ bool strike_player_alive(const strike_player *player)
 float strike_player_height(const strike_player *player)
 {
     if (player == NULL) return 0.0f;
-    return (player->crouching ? player->movement.config.duck_height : player->movement.config.stand_height) /
-           STRIKE_PLAYER_UNITS_PER_METER;
+    const mv_config *c=&player->movement.config;
+    float rise=player->crouching ? player->movement_state.rise_fraction : 1;
+    return (c->duck_height+(c->stand_height-c->duck_height)*rise)/STRIKE_PLAYER_UNITS_PER_METER;
 }
 
 float strike_player_speed2d(const strike_player *player)
@@ -296,8 +297,6 @@ void strike_player_update_view(strike_player *player, strike_player_view_input i
     return_factor = 1.0f - expf(-2.5f * dt);
     player->punch_pitch -= player->punch_pitch * return_factor;
     player->punch_yaw -= player->punch_yaw * return_factor;
-    player->crouch_amount += ((player->crouching ? 1.0f : 0.0f) - player->crouch_amount) *
-                             min_float(1.0f, 10.0f * dt);
     player->walk_held = input.quiet && strike_player_alive(player);
     player->quiet = player->walk_held;
     for (i = 0; i < player->weapon_count; ++i) strike_weapon_update(&player->weapons[i], dt);
@@ -330,6 +329,9 @@ mv_events strike_player_tick(strike_player *player, const mv_input_state *input,
     player->vel = mv_vec3_scale(player->movement_state.vel, 1.0f / STRIKE_PLAYER_UNITS_PER_METER);
     player->on_ground = player->movement_state.on_ground;
     player->crouching = player->movement_state.ducked;
+    float target=player->crouching ? 1-player->movement_state.rise_fraction : 0;
+    float blend=1-expf(-12*strike_player_tick_dt(player));
+    player->crouch_amount+=(target-player->crouch_amount)*blend;
 
     if (events.landed && events.fall_speed > 200.0f) player->land_noise_ticks = 26;
     else if (player->land_noise_ticks > 0) --player->land_noise_ticks;
