@@ -483,8 +483,6 @@ bool strike_weapon_fire(strike_weapon *weapon)
     } else {
         weapon->last_recoil = (strike_vec2){0.0f, 0.0f};
     }
-    if (!weapon->def.automatic && !weapon->def.melee)
-        weapon->last_recoil.y += strike_rng_range(&weapon->rng, -0.2f, 0.2f);
     ++weapon->spray_index;
     return true;
 }

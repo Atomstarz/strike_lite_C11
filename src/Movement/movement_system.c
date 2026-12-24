@@ -188,7 +188,7 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
     if (state->jump_cooldown > 0) --state->jump_cooldown;
     if (input->jump_pressed || input->jump_throw_pressed) {
         const int buffer_ticks = ticks_from_seconds(c->jump_buffer, dt);
-        state->jump_buffer = buffer_ticks > 1 ? buffer_ticks : 1;
+        state->jump_buffer = 1 + (buffer_ticks > 0 ? buffer_ticks : 0);
     }
     window_ticks = ticks_from_seconds(c->bhop_window, dt);
 
@@ -208,6 +208,13 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
         wish_speed = 0.0f;
     }
 
+    /* Штраф проверяем до прыжка, включая первый тик после окна. */
+    if(was_ground && state->land_pending && state->land_ticks>window_ticks){
+        cap_horizontal(&state->vel,c->land_penalty_fraction*base_max);
+        state->land_pending=false;
+        state->bhop_chain=0;
+        ev.bhop_penalty=true;
+    }
     /* 4. Jump. */
     want_jump = state->jump_buffer > 0 || (c->auto_bunnyhopping && input->jump_held);
     if (was_ground && state->jump_cooldown == 0 && want_jump) {
@@ -238,17 +245,7 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
 
     /* 5. Ground or air acceleration. */
     if (!jumped && was_ground) {
-        if (state->land_pending && state->land_ticks > window_ticks) {
-            cap_horizontal(&state->vel, c->land_penalty_fraction * base_max);
-            state->land_pending = false;
-            state->bhop_chain = 0;
-            ev.bhop_penalty = true;
-        }
-        {
-            const bool bhop_intent = state->land_pending && state->land_ticks <= window_ticks &&
-                                     (input->jump_held || state->jump_buffer > 0);
-            if (!bhop_intent) apply_friction(&state->vel, c, dt);
-        }
+        apply_friction(&state->vel, c, dt);
         accelerate(&state->vel, wish_dir, wish_speed, c->accelerate, c->accel_wishspeed_floor, dt);
         state->vel.y = -c->ground_stick_speed;
     } else {

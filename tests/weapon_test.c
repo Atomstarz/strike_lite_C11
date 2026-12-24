@@ -186,10 +186,23 @@ static void test_deterministic_semi_auto_recoil(void)
     pistol = strike_weapon_find(&catalog, "pistol");
     assert(pistol != NULL);
     strike_weapon_init(&first, pistol, 0x12345678u);
-    strike_weapon_init(&second, pistol, 0x12345678u);
+    strike_weapon_init(&second, pistol, 99);
     assert(strike_weapon_fire(&first) && strike_weapon_fire(&second));
     assert(first.last_recoil.x == second.last_recoil.x);
     assert(first.last_recoil.y == second.last_recoil.y);
+    for(size_t i=0;i<catalog.count;i++){
+        const strike_weapon_def *d=&catalog.items[i];
+        if(d->melee)continue;
+        strike_weapon_init(&first,d,12);
+        strike_weapon_init(&second,d,101);
+        for(int j=0;j<d->mag_size;j++){
+            assert(strike_weapon_fire(&first) && strike_weapon_fire(&second));
+            assert(first.last_recoil.x==second.last_recoil.x);
+            assert(first.last_recoil.y==second.last_recoil.y);
+            strike_weapon_update(&first,d->interval+.001f);
+            strike_weapon_update(&second,d->interval+.001f);
+        }
+    }
 }
 
 int main(void)

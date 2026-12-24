@@ -291,12 +291,53 @@ static void test_stance(int rate)
         printf("Приседание %d Гц, цикл %d, подъём %d тиков\n",rate,pass+1,ticks);
     }
 }
+static void test_hop_window(int hz)
+{
+    mv_config cfg=mv_config_default();
+    cfg.tick_rate=(float)hz;
+    mv_system sys;
+    mv_system_init(&sys,&cfg);
+    test_world ctx={0};
+    mv_world world;
+    world_init(&world,&ctx);
+    int window=hz/32;
+    for(int offset=0;offset<=window+1;offset++){
+        mv_state s=grounded_state();
+        s.land_pending=true;
+        s.land_ticks=offset;
+        s.vel.x=280;
+        mv_input_state in={.jump_pressed=true};
+        mv_events ev=mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+        assert(ev.jumped && ev.bhop_chained==(offset<window));
+        assert(ev.bhop_penalty==(offset>=window));
+        assert(offset<window ? s.vel.x>270 : s.vel.x<170);
+    }
+    for(int early=window;early<=window+1;early++){
+        mv_state s={0};
+        s.pos.y=1;
+        s.vel.y=-1;
+        mv_input_state in={.jump_pressed=true,.jump_held=true};
+        for(int i=0;i<early;i++){
+            if(i==early-1)s.pos.y=.00001f;
+            mv_events ev=mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+            assert(!ev.jumped);
+            in.jump_pressed=false;
+        }
+        assert(s.on_ground);
+        s.vel.x=275;
+        mv_events ev=mv_system_tick(&sys,&s,&in,&k_ak,false,&world,-1);
+        assert(ev.bhop_chained==(early==window));
+        if(early>window)assert(!ev.jumped && s.vel.x<275);
+    }
+    printf("Баннихоп %d Гц, окно %d тиков, ранний и поздний ввод проверены\n",hz,window);
+}
 int main(void) {
     const mv_config config = mv_config_default();
     const mv_weapon_speed_def *ak = mv_find_weapon_speed("ak47");
     assert(ak != NULL && ak->max_speed == 215.0f);
     printf("Strike Lite C11 movement core: tickrate %.0f Hz (dt %.6f s)\n",
            config.tick_rate, 1.0f / config.tick_rate);
+    test_hop_window(64);test_hop_window(128);
     test_stance(64);test_stance(128);
     test_acceleration();
     test_jump();
