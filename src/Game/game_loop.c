@@ -435,6 +435,8 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
             want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
             if (game->wait_release && captured_at_poll && !input_copy.fire_held)game->wait_release=false;
             if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
+                /* До инкремента spray_index, чтобы прицел показывал разброс этого выстрела. */
+                const float shot_spread=strike_player_spread_degrees(player);
                 if (strike_weapon_fire(weapon)) {
                     strike_combat_result combat_result;
                     strike_sound_id shot_sound = STRIKE_SOUND_PISTOL_SHOT;
@@ -448,11 +450,12 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
                         if(game->runtime.level.map_id==STRIKE_MAP_RANGE){
                             mv_weapon_speed spec=strike_weapon_movement_speed(&weapon->def);
                             game->practice.has_shot=true;
+                            game->practice.shot_spread=shot_spread;
                             game->practice.moving_shot=!mv_system_is_accurate(&player->movement,
                                 &player->movement_state,&spec,player->scoped);
                         }
                         combat_result = strike_combat_fire(&game->combat, &game->runtime,
-                                                           strike_player_spread_degrees(player));
+                                                           shot_spread);
                     }
                     emit_audio(game, shot_sound, 0.8f, 1.0f, 0.5f);
                     if (combat_result.hit)

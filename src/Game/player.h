@@ -29,6 +29,7 @@ typedef struct strike_player {
     float pitch;
     float punch_pitch;
     float punch_yaw;
+    float pending_pitch, pending_yaw; /* Радианы, ещё не переданные камере. */
     float hp;
     bool on_ground;
     bool crouching;

@@ -55,6 +55,7 @@ static void test_range_cadence(strike_input_backend backend)
                 unsigned long before=g.combat.shots_fired;
                 strike_game_loop_update(&g,dt);
                 if(g.combat.shots_fired!=before){
+                    if(!before)assert(fabsf(g.practice.shot_spread-def->base_spread)<.0001f);
                     if(first<0)first=i;
                     last=i;
                 }

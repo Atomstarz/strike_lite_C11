@@ -477,6 +477,9 @@ bool strike_weapon_fire(strike_weapon *weapon)
         index = (size_t)weapon->spray_index;
         if (index >= weapon->def.pattern_count) index = weapon->def.pattern_count - 1u;
         weapon->last_recoil = weapon->def.pattern[index];
+        /* Усиливаем вертикаль лишь в очереди, начиная со второй пули. */
+        if(weapon->def.slot==0 && weapon->def.automatic && weapon->spray_index>0)
+            weapon->last_recoil.x*=1.12f;
     } else {
         weapon->last_recoil = (strike_vec2){0.0f, 0.0f};
     }

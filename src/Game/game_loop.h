@@ -24,7 +24,7 @@ typedef enum strike_game_loop_state {
 
 typedef struct strike_range_feedback {
     int braking_ticks;
-    float last_stop_ms;
+    float last_stop_ms, shot_spread;
     bool last_counter, counter, has_shot, moving_shot, wall;
 } strike_range_feedback;
 

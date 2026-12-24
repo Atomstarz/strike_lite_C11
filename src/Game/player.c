@@ -96,6 +96,7 @@ void strike_player_reset(strike_player *player, mv_vec3 spawn_position)
     player->pitch = 0.0f;
     player->punch_pitch = 0.0f;
     player->punch_yaw = 0.0f;
+    player->pending_pitch=player->pending_yaw=0;
     player->hp = 100.0f;
     player->on_ground = true;
     player->crouching = false;
@@ -132,8 +133,12 @@ void strike_player_take_damage(strike_player *player, float damage)
 void strike_player_add_punch(strike_player *player, strike_vec2 pitch_yaw_degrees)
 {
     if (player == NULL) return;
-    player->punch_pitch += pitch_yaw_degrees.x * STRIKE_DEG_TO_RAD;
-    player->punch_yaw += pitch_yaw_degrees.y * STRIKE_DEG_TO_RAD;
+    const float pitch=pitch_yaw_degrees.x*STRIKE_DEG_TO_RAD;
+    const float yaw=pitch_yaw_degrees.y*STRIKE_DEG_TO_RAD;
+    player->punch_pitch+=.35f*pitch;
+    player->punch_yaw+=.35f*yaw;
+    player->pending_pitch+=.65f*pitch;
+    player->pending_yaw+=.65f*yaw;
 }
 
 void strike_player_switch_to(strike_player *player, int index)
@@ -221,12 +226,20 @@ float strike_player_spread_degrees(const strike_player *player)
     if (weapon == NULL) return 0.0f;
     definition = &weapon->def;
     speed = player_weapon_speed(player);
-    spread = definition->base_spread +
-        mv_system_move_inaccuracy01(&player->movement, &player->movement_state, &speed, player->scoped) *
-        definition->move_spread;
-    if (!player->on_ground) spread += 2.0f;
-    if (definition->zoom_fov > 0.0f && !player->scoped) spread += definition->hip_spread;
-    if (player->crouching && player->on_ground) spread *= 0.6f;
+    float motion=mv_system_move_inaccuracy01(&player->movement,&player->movement_state,
+                                             &speed,player->scoped);
+    float penalty=motion*definition->move_spread;
+    if(definition->automatic && definition->slot==0 && player->on_ground){
+        float run=max_float(0,2*motion-1);
+        penalty*=1+.20f*run*run;
+    }
+    spread=definition->base_spread;
+    if(definition->zoom_fov>0 && !player->scoped)spread+=definition->hip_spread;
+    /* Приседание улучшает только устойчивый выстрел после торможения. */
+    if(player->crouching && player->on_ground)
+        spread*=1-.4f*(1-motion)*(1-player->movement_state.rise_fraction);
+    spread+=penalty;
+    if(!player->on_ground)spread+=2;
     spread += min_float((float)weapon->spray_index * definition->spray_inc, definition->max_spray);
     return spread;
 }
@@ -287,16 +300,20 @@ void strike_player_update_view(strike_player *player, strike_player_view_input i
                                float dt, float sensitivity_degrees_per_pixel, bool invert_y)
 {
     size_t i;
-    float return_factor;
+
     if (player == NULL) return;
     if (strike_player_alive(player)) {
         player->yaw += input.look_x * sensitivity_degrees_per_pixel * STRIKE_DEG_TO_RAD;
         player->pitch -= input.look_y * sensitivity_degrees_per_pixel * (invert_y ? -1.0f : 1.0f) * STRIKE_DEG_TO_RAD;
     }
     player->pitch = clamp_float(player->pitch, -89.0f * STRIKE_DEG_TO_RAD, 89.0f * STRIKE_DEG_TO_RAD);
-    return_factor = 1.0f - expf(-2.5f * dt);
-    player->punch_pitch -= player->punch_pitch * return_factor;
-    player->punch_yaw -= player->punch_yaw * return_factor;
+    /* Точное затухание двух компонент. Суммарный импульс возвращается
+       к нулю с прежней скоростью, остаток плавно передаётся в прицел. */
+    const float decay=expf(-2.5f*dt), fast=expf(-48*dt);
+    player->punch_pitch=player->punch_pitch*decay+player->pending_pitch*(decay-fast);
+    player->punch_yaw=player->punch_yaw*decay+player->pending_yaw*(decay-fast);
+    player->pending_pitch*=fast;
+    player->pending_yaw*=fast;
     player->walk_held = input.quiet && strike_player_alive(player);
     player->quiet = player->walk_held;
     for (i = 0; i < player->weapon_count; ++i) strike_weapon_update(&player->weapons[i], dt);

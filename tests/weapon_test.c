@@ -127,10 +127,12 @@ static void test_fire_cooldown_and_reload(void)
     assert(weapon.mag == 30 && weapon.reserve == 90);
     assert(strike_weapon_fire(&weapon));
     assert(weapon.mag == 29 && weapon.spray_index == 1);
+    assert(weapon.last_recoil.x==ak->pattern[0].x);
     assert(!strike_weapon_fire(&weapon));
     strike_weapon_update(&weapon, 0.1f);
     assert(strike_weapon_fire(&weapon));
     assert(weapon.mag == 28);
+    assert(fabsf(weapon.last_recoil.x-1.12f*ak->pattern[1].x)<.00001f);
     assert(strike_weapon_start_reload(&weapon));
     assert(weapon.reloading && !strike_weapon_fire(&weapon));
     strike_weapon_update(&weapon, ak->reload_time * 0.5f);
