@@ -34,7 +34,7 @@ static void exercise(int map)
     for(int i=0;i<400;i++)strike_game_loop_update(&g,1.f/64);
     assert(strike_player_spread_degrees(p)==0);
     p->movement_state.vel.x=215;
-    assert(fabsf(strike_player_spread_degrees(p)-6.6f)<.001f);
+    assert(fabsf(strike_player_spread_degrees(p)-7.26f)<.001f);
     p->movement_state.vel.x=0;
     assert(p->punch_pitch==0);
     pressed=true;

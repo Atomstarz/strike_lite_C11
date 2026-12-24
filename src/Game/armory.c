@@ -35,6 +35,11 @@ void sl_expand(strike_weapon_catalog *c)
         d->team=v->team; d->price=v->price; d->damage=(float)v->damage;
         d->mag_size=v->mag; d->reserve=d->melee?0:v->mag*3;
         d->interval=v->interval; d->max_speed=v->speed; d->base_spread=v->spread;
+        /* Производные модели сохраняют самостоятельный баланс при правке базы. */
+        if(!strcmp(d->id,"galil")){d->armor_pen=.70f;d->move_spread=5;}
+        if(!strcmp(d->id,"m4s"))d->armor_pen=.64f;
+        if(!strcmp(d->id,"deagle"))d->pen_power=1.05f;
+        if(!strcmp(d->id,"ssg"))d->pen_power=1.55f;
         if(!d->melee){
             d->reload_time=v->reload;
             for(size_t j=0;j<d->pattern_count;j++){
