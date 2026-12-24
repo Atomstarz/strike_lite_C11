@@ -177,7 +177,7 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     for (i = 0; i < runtime->enemy_count; ++i) {
         const strike_enemy *enemy = &runtime->enemies[i];
         const Color team_color = enemy->team == (int)runtime->match.player_team ?
-            (Color){64, 170, 220, 255} : (Color){218, 85, 65, 255};
+            (Color){49, 201, 255, 255} : (Color){255, 91, 40, 255};
         if(runtime->duel && !remote)continue;
         if(!strike_enemy_alive(enemy)){
             const sl_fall *f=&game->fallen[i];
@@ -413,7 +413,7 @@ int main(int argc, char **argv)
     }
 
     if(network_enabled)sl_duel_begin(&game,strike_net_is_host(&network));
-    Shader surface=strike_surface_shader(false), hand=strike_surface_shader(true);
+    Shader full_surface=strike_surface_shader(false), fast_surface=strike_fast_surface(), hand=strike_surface_shader(true);
     float clock_time=0, phase=0, stride=0;
     float turn=0,tilt=0,land=0,previous_y=0;
     sl_meter meter;
@@ -492,7 +492,13 @@ int main(int argc, char **argv)
             if(!strike_match_runtime_load_map(&game.runtime,game.settings.map))break;
         double render = GetTime();
         BeginDrawing();
-        ClearBackground((Color){139, 186, 215, 255});
+        bool lite=game.settings.quality==0;
+        Shader surface=lite ? fast_surface : full_surface;
+        ClearBackground(lite ? (Color){132,198,246,255} : (Color){213,237,253,255});
+        float pitch=game.state==STRIKE_GAME_LOOP_MENU ? 0 : strike_player_view_pitch(&game.runtime.player);
+        float sky=fmaxf(.14f,fminf(1.45f,.54f+.82f*pitch));
+        if(!lite)DrawRectangleGradientV(0,0,GetScreenWidth(),(int)(sky*(float)GetScreenHeight()),
+                               (Color){60,149,226,255},(Color){213,237,253,255});
         if(game.state==STRIKE_GAME_LOOP_MENU){
             Camera3D cam={{0,1.33f,27},{0,1.08f,23},{0,1,0},39,CAMERA_PERSPECTIVE};
             BeginMode3D(cam);
@@ -576,7 +582,8 @@ int main(int argc, char **argv)
 
     strike_input_set_captured(&game.input, false);
     sl_meter_close(&meter);
-    UnloadShader(surface);
+    UnloadShader(full_surface);
+    UnloadShader(fast_surface);
     UnloadShader(hand);
     UnloadFont(ui.font);
     if(direct){game.settings.map=saved_map;game.settings.side=saved_side;}

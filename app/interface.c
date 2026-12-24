@@ -271,7 +271,7 @@ static void options(canvas *c,strike_game_loop *g)
         if(button(c,675,358,444,49,"Для ноутбука   /   720p   120 FPS",false)){
             s->res_w=1280;s->res_h=720;s->msaa=false;s->vsync=false;s->max_fps=120;s->quality=0;SetTargetFPS(s->max_fps);
         }
-        if(button(c,675,421,444,49,"Упрощённые модели ботов",s->quality==0))s->quality=s->quality?0:2;
+        if(button(c,675,421,444,49,"Лёгкий режим освещения и моделей",s->quality==0))s->quality=s->quality?0:2;
         label(c,675,488,16,muted,"Разрешение, VSync и MSAA после перезапуска");
     }else{
         s->ally_bots=(int)slider(c,155,235,"Союзники",(float)s->ally_bots,0,4,1);

@@ -28,7 +28,7 @@ static const char world[]=HEADER
 "if(k==1)t.x+=mod(floor(t.y),2)*.5;"
 "vec2 d=abs(fract(t)-.5);"
 "float seam=smoothstep(.47,.5,max(d.x,d.y));"
-"c*=.92+.17*hash(floor(t))-.32*seam;"
+"c*=.96+.12*hash(floor(t))-.23*seam;"
 "if(k==6 && abs(p.x)<9 && abs(abs(p.x)-7.7)<.085)c=vec3(.89,.65,.25);"
 "}else if(k==3){"
 "float rib=fract(q.x*4);c*=.82+.18*smoothstep(.07,.2,rib)+.1*step(.91,rib);"
@@ -38,9 +38,13 @@ static const char world[]=HEADER
 "if(fract(q.x*4)<.035)c*=.52;"
 "}"
 "float sun=max(0.,dot(n,normalize(vec3(-.5,.85,.4))));"
-"c=(c+grain*.052)*(.71+.53*sun);"
-"if(k!=6)c*=.59+.41*smoothstep(0.,.85,p.y);"
-"frag=vec4(mix(c,vec3(.79,.85,.89),smoothstep(8.,68.,gl_FragCoord.w>0?1/gl_FragCoord.w:0)*.81),1);}";
+"c=(c+grain*.034)*(.84+.42*sun);"
+"float luma=dot(c,vec3(.2126,.7152,.0722));"
+"c=mix(vec3(luma),c,1.14);"
+"c=c*vec3(.975,1.,1.035)+sun*vec3(.04,.023,0.);"
+"if(k!=6)c*=.76+.24*smoothstep(0.,.64,p.y);"
+"float haze=smoothstep(14.,78.,1./max(gl_FragCoord.w,.001));"
+"frag=vec4(mix(c,vec3(.78,.89,.98),haze*(k==0?.21:.50)),1);}";
 static const char hand[]=HEADER
 "vec3 v=normalize(-p),l=normalize(vec3(-.6,.9,.35));"
 "float shine=pow(max(0.,dot(n,normalize(l+v))),24);"
@@ -61,8 +65,27 @@ static const char hand[]=HEADER
 "if(abs(f)<.08)c+=.09;if(k==3||k==4)c=mix(c,accent,.45*smoothstep(-.2,.8,f));"
 "}"
 "float noise=hash(floor(gl_FragCoord.xy))-.5;"
-"c=c*(.6+.62*max(dot(n,l),0.))+vec3(.72,.85,1)*(.13*edge+.37*shine)+noise*.028;"
+"c=c*(.69+.57*max(dot(n,l),0.))+vec3(.70,.86,1)*(.17*edge+.41*shine)+noise*.018;"
 "frag=vec4(c,1);}";
+/* Облегчённый путь сохраняет цвета команд и разметку без шума, бликов
+   на стенах и процедурного рисунка дерева. */
+Shader strike_fast_surface(void)
+{
+    static const char fast[]=HEADER
+    "float sun=max(0.,dot(n,vec3(-.47,.80,.37)));"
+    "if(k==6){"
+    "vec2 tile=abs(fract(p.xz*.4)-.5);"
+    "c*=1.-.19*smoothstep(.47,.5,max(tile.x,tile.y));"
+    "if(abs(abs(p.x)-7.7)<.085)c=vec3(.89,.65,.25);"
+    "}else{"
+    "c*=.79+.21*clamp(p.y*1.6,0.,1.);"
+    "if(k==3 && abs(n.y)<.5)c*=.82+.18*step(.06,fract(p.y*.5));"
+    "}"
+    "c*=.85+.41*sun;"
+    "float haze=clamp(.004/max(gl_FragCoord.w,.001)-.04,0.,.24);"
+    "frag=vec4(mix(c,vec3(.78,.89,.98),haze),1);}";
+    return LoadShaderFromMemory(vertex,fast);
+}
 Shader strike_surface_shader(bool weapon)
 {
     const char *vs=TextFormat("#version 330\n%s%s",weapon?"#define HAND\n":"",vertex+13);
@@ -136,12 +159,46 @@ static void ramp_face(const strike_level_box *b,Color tint)
     }
 }
 
+/* Разметка относительно линии старта z=23. Декор лежит на поверхностях. */
+static void range_paint(void)
+{
+    const Color yellow={255,178,38,255},white={228,237,239,255},navy={32,65,91,255};
+    for(int i=1;i<=5;i++){
+        float z=23-10*(float)i;
+        for(int side=-1;side<=1;side+=2){
+            float x=(float)side;
+            DrawPlane((Vector3){x*6.5f,.004f,z},(Vector2){2.4f,.105f},white);
+            DrawPlane((Vector3){x*4.85f,.004f,z},(Vector2){.6f,.18f},yellow);
+            for(int j=0;j<i;j++)
+                DrawPlane((Vector3){x*(5.5f+.31f*(float)j),.004f,z+.36f},(Vector2){.16f,.45f},white);
+        }
+    }
+    for(int i=-2;i<=2;i++){
+        float x=8*(float)i;
+        DrawCube((Vector3){x,3.55f,-31.97f},7.85f,6.6f,.05f,white);
+        DrawCube((Vector3){x,5.9f,-31.92f},7.85f,1.3f,.05f,navy);
+        DrawCube((Vector3){x,5.1f,-31.92f},7.85f,.18f,.05f,yellow);
+        for(int j=-1;j<=1;j++)
+            DrawCube((Vector3){x+.57f*(float)j,5.9f,-31.87f},.23f,.74f,.04f,white);
+    }
+    for(int side=-1;side<=1;side+=2){
+        float x=15*(float)side;
+        for(int i=0;i<6;i++){
+            float z=21-8*(float)i;
+            DrawCube((Vector3){x,.43f,z},1.045f,.85f,1.045f,navy);
+            DrawCube((Vector3){x,3.84f,z},1.045f,.17f,1.045f,white);
+            DrawCube((Vector3){x,4.14f,z},1.045f,.17f,1.045f,white);
+        }
+    }
+}
+
 void strike_draw_level(const strike_level *level,Shader shader)
 {
     rlDrawRenderBatchActive();
     rlDisableColorBlend();
     BeginShaderMode(shader);
     if(level->map_id==STRIKE_MAP_FOUNDRY)foundry_landmarks();
+    if(level->map_id==STRIKE_MAP_RANGE)range_paint();
     DrawPlane((Vector3){0,-.015f,0},(Vector2){64,64},(Color){146,147,143,249});
     for(size_t i=0;i<level->box_count;i++){
         const strike_level_box *b=&level->boxes[i];
