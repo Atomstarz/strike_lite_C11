@@ -31,6 +31,8 @@ void strike_player_init(strike_player *player, const mv_config *movement_config)
     memset(player, 0, sizeof(*player));
     mv_system_init(&player->movement, movement_config);
     mv_state_init(&player->movement_state);
+    player->recoil_scale=player->base_scale=player->move_scale=1;
+    player->hurt_scale=0.15f; /* градусы при потере 30 HP */
     player->hp = 100.0f;
     player->on_ground = true;
     player->current = -1;
@@ -228,12 +230,12 @@ float strike_player_spread_degrees(const strike_player *player)
     speed = player_weapon_speed(player);
     float motion=mv_system_move_inaccuracy01(&player->movement,&player->movement_state,
                                              &speed,player->scoped);
-    float penalty=motion*definition->move_spread;
+    float penalty=motion*definition->move_spread*player->move_scale;
     if(definition->automatic && definition->slot==0 && player->on_ground){
         float run=max_float(0,2*motion-1);
         penalty*=1+.20f*run*run;
     }
-    spread=definition->base_spread;
+    spread=definition->base_spread*player->base_scale;
     if(definition->zoom_fov>0 && !player->scoped)spread+=definition->hip_spread;
     /* Приседание улучшает только устойчивый выстрел после торможения. */
     if(player->crouching && player->on_ground)

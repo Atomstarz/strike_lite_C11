@@ -436,8 +436,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
                     emit_audio(game, STRIKE_SOUND_RELOAD, 0.65f, 1.0f, 0.5f);
             }
             if (input_copy.inspect_pressed) strike_weapon_start_inspect(weapon);
-            want_fire = weapon->def.automatic ? input_copy.fire_held : input_copy.fire_pressed;
-            if(game->runtime.level.map_id==STRIKE_MAP_BOXES && input_copy.fire_pressed)want_fire=true;
+            want_fire = input_copy.fire_pressed || (weapon->def.automatic && input_copy.fire_held);
             if (game->wait_release && captured_at_poll && !input_copy.fire_held)game->wait_release=false;
             if (want_fire && !game->wait_release && game->runtime.match.phase == STRIKE_MATCH_LIVE) {
                 /* До инкремента spray_index, чтобы прицел показывал разброс этого выстрела. */

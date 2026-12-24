@@ -249,7 +249,10 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     result.end_position = mv_vec3_add(origin, mv_vec3_scale(direction, final_t));
     add_tracer(combat, origin, result.end_position, result.hit,
                result.headshot, result.wallbang, hit_id);
-    strike_player_add_punch(&runtime->player, strike_player_weapon(&runtime->player)->last_recoil);
+    strike_vec2 kick=weapon->last_recoil;
+    kick.x*=runtime->player.recoil_scale;
+    kick.y*=runtime->player.recoil_scale;
+    strike_player_add_punch(&runtime->player,kick);
     return result;
 }
 

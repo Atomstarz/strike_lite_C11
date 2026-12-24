@@ -565,6 +565,10 @@ bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
             applied *= armor_penetration;
         }
         strike_player_take_damage(&runtime->player, applied);
+        if (!runtime->duel && applied>0 && strike_player_alive(&runtime->player)) {
+            float angle=runtime->player.hurt_scale*fminf(1,applied/30.0f);
+            strike_player_add_punch(&runtime->player,(strike_vec2){angle,0});
+        }
         emit_runtime_event(runtime, STRIKE_RUNTIME_PLAYER_HURT, attacker_id, 0,
                            (int)runtime->match.player_team, applied, false,
                            from, runtime->player.pos, NULL);

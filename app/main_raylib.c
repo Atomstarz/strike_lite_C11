@@ -2,6 +2,7 @@
 #include "interface.h"
 #include "frame_meter.h"
 #include "Game/duel.h"
+#include "Game/console.h"
 
 #include "Engine/input.h"
 #include "Game/game_loop.h"
@@ -276,6 +277,79 @@ static void range_feedback(const strike_game_loop *game,Font font)
         (Vector2){33,173},15,.3f,!f->has_shot?LIGHTGRAY:f->moving_shot?amber:teal);
 }
 
+typedef struct {
+    bool open;
+    char line[52], last[52], message[256];
+} training_console;
+
+static bool console_input(training_console *c,strike_game_loop *g)
+{
+    if(IsKeyPressed(KEY_GRAVE) || (c->open && IsKeyPressed(KEY_ESCAPE))){
+        c->open=!c->open;
+        g->pending=(strike_input_frame){0};
+        g->wait_release=true;
+        strike_input_set_captured(&g->input,!c->open);
+        while(GetCharPressed()){}
+        return true;
+    }
+    if(!c->open)return false;
+    if(IsKeyPressed(KEY_UP))strcpy(c->line,c->last);
+    size_t len=strlen(c->line);
+    for(int ch=GetCharPressed();ch;ch=GetCharPressed()){
+        /* Физические буквы команды в русской раскладке ЙЦУКЕН. */
+        static const char keys[]="f,dult;pbqrvykjghcnea[wxio]sm'.z";
+        if(ch>=0x410 && ch<=0x42f)ch+=32;
+        if(ch>=0x430 && ch<=0x44f)ch=keys[ch-0x430];
+        if(ch>=32 && ch<=126 && len+1<sizeof c->line){
+            if(ch>='A' && ch<='Z')ch+='a'-'A';
+            c->line[len++]=(char)ch;
+            c->line[len]=0;
+        }
+    }
+    if(len && (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)))
+        c->line[len-1]=0;
+    if(IsKeyPressed(KEY_ENTER) && *c->line){
+        int old=g->settings.max_fps;
+        strike_command(g,c->line,c->message,sizeof c->message);
+        if(g->settings.max_fps!=old)SetTargetFPS(g->settings.max_fps);
+        strcpy(c->last,c->line);
+        c->line[0]=0;
+    }
+    return true;
+}
+
+static void console_draw(const training_console *c,const strike_game_loop *g,Font font)
+{
+    if(g->show_ballistics && !c->open && g->state==STRIKE_GAME_LOOP_PLAYING && !g->buy_open){
+        const strike_player *p=&g->runtime.player;
+        const strike_weapon *w=strike_player_weapon_const(p);
+        if(!w || w->def.melee)return;
+        int x=GetScreenWidth()-286;
+        DrawRectangle(x,104,270,91,(Color){8,16,24,235});
+        DrawText(TextFormat("%s   %.2f m/s",w->def.name,(double)strike_player_speed2d(p)),x+12,115,17,WHITE);
+        DrawText(TextFormat("SPREAD %.3f   N %d",(double)strike_player_spread_degrees(p),w->spray_index),x+12,141,16,SKYBLUE);
+        DrawText(TextFormat("PITCH %.2f   YAW %.2f",(double)p->punch_pitch*RAD2DEG,
+                 (double)p->punch_yaw*RAD2DEG),x+12,166,16,ORANGE);
+    }
+    if(!c->open)return;
+    const char *rows[]={
+        "Тренировка    /    Enter - выполнить    /    Esc - продолжить",
+        "recoil 0..2     spread 0..2     move 0..3     punch 0..1",
+        "stats 0/1     skill 0.5..2     fps_max 0 или 30..1000",
+        "help - значения     reset - сброс стрельбы     Вверх - повтор",
+        c->message,TextFormat("> %s_",c->line)
+    };
+    int width=GetScreenWidth()-44;
+    DrawRectangle(22,28,width,216,(Color){9,18,28,246});
+    DrawRectangle(22,28,4,216,(Color){82,222,193,255});
+    for(int i=0;i<6;i++){
+        float len=MeasureTextEx(font,rows[i],19,0).x;
+        float size=19*fminf(1,((float)width-42)/fmaxf(1,len));
+        DrawTextEx(font,rows[i],(Vector2){42,45+32*(float)i},size,0,
+                   i==4?ORANGE:i==5?SKYBLUE:RAYWHITE);
+    }
+}
+
 static void draw_scope(int width, int height)
 {
     if (width<2 || height<2) return;
@@ -498,6 +572,7 @@ int main(int argc, char **argv)
     Shader full_surface=strike_surface_shader(false), fast_surface=strike_fast_surface(), hand=strike_surface_shader(true);
     float clock_time=0, phase=0, stride=0;
     float turn=0,tilt=0,land=0,previous_y=0;
+    training_console console={0};
     sl_meter meter;
     sl_meter_open(&meter,getenv("SL_FRAME_CSV"));
     while (running && !WindowShouldClose() && !game.quit_requested) {
@@ -508,7 +583,10 @@ int main(int argc, char **argv)
         const strike_net_state *remote_network_state = NULL;
         ui.message_time-=dt;
         bool consumed=false;
-        if(ui.page==3){
+        if(!network_enabled && !ui.page && !game.buy_open &&
+           game.state==STRIKE_GAME_LOOP_PLAYING && console_input(&console,&game)){
+            consumed=true;
+        }else if(ui.page==3){
             if(IsKeyPressed(KEY_ESCAPE) || (ui.listen>=0 && ui.conflict<0)){
                 sl_bind_event(&ui,binding_event());
                 consumed=true;
@@ -597,7 +675,7 @@ int main(int argc, char **argv)
         draw_world(surface,&game,remote_network_state,network_enabled?&network_events:NULL);
         const strike_player *player=&game.runtime.player;
         const strike_weapon *active=strike_player_weapon_const(player);
-        if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
+        if(!console.open && game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
             float speed=hypotf(player->vel.x,player->vel.z);
             float step=fminf(dt,.05f);
             clock_time+=step;
@@ -610,7 +688,7 @@ int main(int argc, char **argv)
         if(visible){
             pose=strike_pose_sample(active,ct,clock_time,phase,stride,
                                                 fminf(8,fmaxf(-8,player->vel.y)));
-            if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
+            if(!console.open && game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open){
                 const strike_input_frame *f=strike_game_loop_input(&game);
                 float blend=1-expf(-dt*12);
                 turn+=(fminf(4,fmaxf(-4,f->look_x*.09f))-turn)*blend;
@@ -659,6 +737,7 @@ int main(int argc, char **argv)
         sl_meter_draw(&meter,&game,ui.page,GetScreenWidth(),render);
         sl_ui_draw(&ui,&game,hand,GetScreenWidth(),GetScreenHeight(),GetMousePosition(),
                    !consumed && IsMouseButtonPressed(MOUSE_BUTTON_LEFT),!consumed && IsMouseButtonDown(MOUSE_BUTTON_LEFT),(float)GetTime());
+        console_draw(&console,&game,ui.font);
         double present = GetTime();
         EndDrawing();
         sl_meter_finish(&meter,frame_start,render,present,GetTime());
