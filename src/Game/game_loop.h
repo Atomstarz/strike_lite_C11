@@ -38,7 +38,7 @@ typedef struct strike_game_loop {
     bool quit_requested;
     bool shot_noise;
     bool jump_latch;
-    float fixed_accumulator;
+    double fixed_accumulator; /* секунды, остаток между фиксированными шагами */
     float zoom_t;
     float current_fov;
     float frame_dt;

@@ -70,6 +70,47 @@ static void test_range_cadence(strike_input_backend backend)
     printf("Тир — %d проверок темпа автоматического огня\n",cases);
 }
 
+static void test_rebound_movement(strike_input_backend backend)
+{
+    const int fps[]={30,60,120,144,240};
+    float reference=0;
+    for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
+        strike_game_loop g;
+        strike_settings s;
+        strike_settings_default(&s);
+        s.map=STRIKE_MAP_RANGE;
+        s.keys[STRIKE_ACT_FORWARD]='I';
+        s.keys[STRIKE_ACT_CROUCH]='C';
+        fake_input f={0};
+        backend.context=&f;
+        assert(strike_game_loop_init(&g,&s,NULL,NULL,&backend,42,NULL,NULL));
+        assert(strike_game_loop_start_match(&g));
+        float dt=1.f/(float)fps[k];
+        strike_player *p=&g.runtime.player;
+        f.down['I']=true;
+        for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+        printf("Ввод I, %d FPS, %lu тиков, z=%.5f\n",fps[k],g.simulation_ticks,(double)p->pos.z);
+        assert(g.simulation_ticks==64 && p->pos.z<22);
+        if(k==0)reference=p->pos.z;
+        assert(fabsf(reference-p->pos.z)<.001f);
+        f.down['I']=false;
+        f.down['C']=true;
+        for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+        assert(p->crouching);
+        /* Между высотой корпуса в приседе 1,35 м и стоя 1,8 м. */
+        mv_vec3 pos=p->pos;
+        assert(strike_level_add_box_y(&g.runtime.level,pos.x-1,1.5f,pos.z-1,
+            pos.x+1,2,pos.z+1,STRIKE_MAT_METAL,mv_vec3_make(1,1,1)));
+        f.down['C']=false;
+        for(int i=0;i<fps[k];i++)strike_game_loop_update(&g,dt);
+        assert(p->crouching);
+        f.down['I']=true;
+        for(int i=0;i<2*fps[k];i++)strike_game_loop_update(&g,dt);
+        assert(!p->crouching && p->pos.z<pos.z-1.35f);
+        strike_game_loop_destroy(&g);
+    }
+}
+
 int main(void)
 {
     strike_game_loop game;
@@ -161,6 +202,7 @@ int main(void)
     strike_game_loop_destroy(&game);
     assert(!fake.captured);
     test_range_cadence(backend);
+    test_rebound_movement(backend);
     /* Сохранённая раскладка должна работать и при новом запуске. */
     memset(&fake,0,sizeof fake);
     settings.map=STRIKE_MAP_RANGE;
