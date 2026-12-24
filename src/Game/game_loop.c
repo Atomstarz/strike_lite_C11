@@ -140,7 +140,7 @@ bool strike_game_loop_start_match(strike_game_loop *game)
     game->buy_open = false;
     game->practice=(strike_range_feedback){0};
     game->fixed_accumulator = 0.0f;
-    game->ladder_blocked = false;
+    game->ladder_blocked = game->climbing = false;
     game->jump_latch = false;
     strike_combat_init(&game->combat, game->random_seed ^ UINT64_C(0xA0761D6478BD642F));
     strike_input_reset_latches(&game->input);
@@ -247,7 +247,7 @@ static void measure_stop(strike_game_loop *game,const mv_input_state *in,
     }
 }
 
-bool strike_game_loop_near_ladder(const strike_game_loop *game)
+static bool near_ladder(const strike_game_loop *game)
 {
     if(!game || game->runtime.duel)return false;
     const strike_player *p=&game->runtime.player;
@@ -255,15 +255,34 @@ bool strike_game_loop_near_ladder(const strike_game_loop *game)
     if(l.top<=0 || p->frozen || !strike_player_alive(p))return false;
     float dz=p->pos.z-l.z;
     return fabsf(p->pos.x-l.x)<.61f && p->pos.y<=l.top+.05f &&
-           dz>=(p->pos.y>=l.top-.001f ? -.6f : .30f) && dz<=.85f;
+           dz>=(p->pos.y>=l.top-.001f ? -.6f : .30f) && dz<=.54f;
 }
 
-static void ladder_input(strike_game_loop *game,mv_input_state *in,bool use)
+static void ladder_input(strike_game_loop *game,mv_input_state *in)
 {
-    if(!use)game->ladder_blocked=false;
-    if(!use || game->ladder_blocked || !strike_game_loop_near_ladder(game))return;
     const strike_player *p=&game->runtime.player;
     const strike_ladder l=game->runtime.level.ladder;
+    bool attached=game->climbing;
+    game->climbing=false;
+    if(!near_ladder(game)){
+        game->ladder_blocked=false;
+        return;
+    }
+    if(in->left || in->right){
+        game->ladder_blocked=attached;
+        return;
+    }
+    if(game->ladder_blocked && !p->on_ground)return;
+    game->ladder_blocked=false;
+    bool top=p->pos.y>=l.top-.001f;
+    if(!attached){
+        /* Вход только при движении лицом к лестнице. Поперечный проход свободен. */
+        if(cosf(p->yaw)<.65f || in->jump_pressed || in->forward==in->back)return;
+        if(top ? !in->back : !in->forward)return;
+    }
+    if((p->pos.y<=.001f && !in->forward) ||
+       (top && p->pos.z<l.z+.25f && !in->back))return;
+    game->climbing=!in->jump_pressed;
     const float dt=strike_player_tick_dt(p),speed=2.4f;
     const float gap=l.z+.47f-p->pos.z;
     mv_vec3 v={0};
@@ -392,7 +411,7 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
     while (game->fixed_accumulator >= strike_player_tick_dt(player) &&
            fixed_steps < GAME_LOOP_MAX_FIXED_STEPS) {
         mv_input_state move_input = make_movement_input(&input_copy, game->jump_latch);
-        ladder_input(game,&move_input,input_copy.use_held);
+        ladder_input(game,&move_input);
         mv_vec3 before=player->movement_state.vel;
         bool grounded=player->on_ground;
         (void)strike_player_tick(player, &move_input, &world, -1.0f);

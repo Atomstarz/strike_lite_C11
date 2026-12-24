@@ -69,11 +69,11 @@ static void ladder(int map,int fps)
     p->yaw=0;
     p->frozen=false;
     float dt=1.f/(float)fps;
-    keys['W']=keys['E']=true;
+    keys['J']=true;
     for(int i=0;i<fps/5;i++)strike_game_loop_update(&g,dt);
     assert(p->pos.y==0);
-    keys['E']=false;
-    keys['J']=true;
+    keys['J']=false;
+    keys['W']=true;
     for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
     float h=p->pos.y;
     assert(h>.65f && h<1);
@@ -90,15 +90,19 @@ static void ladder(int map,int fps)
     keys['S']=false;
     keys['W']=true;
     for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
-    keys['J']=keys['W']=false;
+    keys['W']=false;
+    keys['A']=true;
     for(int i=0;i<fps/2;i++)strike_game_loop_update(&g,dt);
     assert(p->on_ground && p->pos.y<.001f);
-    keys['J']=keys['W']=true;
+    keys['A']=false;
+    strike_player_reset(p,(mv_vec3){l.x,0,l.z+.5f});
+    p->yaw=0;p->frozen=false;
+    keys['W']=true;
     for(int i=0;i<fps/3;i++)strike_game_loop_update(&g,dt);
     keys['W']=false;
     keys[32]=true;
     for(int i=0;i<fps/15;i++)strike_game_loop_update(&g,dt);
-    assert(p->vel.z>1 && p->vel.y>0 && g.ladder_blocked);
+    assert(p->vel.z>1 && p->vel.y>0 && !g.climbing);
     strike_game_loop_destroy(&g);
 }
 int main(void)
@@ -113,6 +117,6 @@ int main(void)
         route(STRIKE_MAP_RELAY,-4,19,3.6f,fps[i]);
         route(STRIKE_MAP_RELAY,-8,18,3.6f,fps[i]);
     }
-    puts("Лестницы — 10 проверок хвата, подъёма, спуска, отпускания и отскока");
+    puts("Лестницы — 10 проверок хвата, подъёма, спуска, схода вбок и отскока");
     puts("Пандусы и ступени — 20 маршрутов туда и обратно");
 }

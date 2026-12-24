@@ -44,7 +44,7 @@ typedef struct strike_game_loop {
     bool buy_open, wait_release;
     bool quit_requested;
     bool shot_noise;
-    bool jump_latch, ladder_blocked;
+    bool jump_latch, ladder_blocked, climbing;
     double fixed_accumulator; /* секунды, остаток между фиксированными шагами */
     float zoom_t;
     float current_fov;
@@ -62,7 +62,6 @@ bool strike_game_loop_init(strike_game_loop *game,
                            void *event_context);
 void strike_game_loop_destroy(strike_game_loop *game);
 bool strike_game_loop_start_match(strike_game_loop *game);
-bool strike_game_loop_near_ladder(const strike_game_loop *game);
 void strike_game_loop_update(strike_game_loop *game, float dt);
 void strike_game_loop_set_paused(strike_game_loop *game, bool paused);
 bool strike_game_loop_try_buy(strike_game_loop *game, int item);
