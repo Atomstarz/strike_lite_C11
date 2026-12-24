@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "interface.h"
+#include "frame_meter.h"
 #include "Game/duel.h"
 
 #include "Engine/input.h"
@@ -187,7 +188,7 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     }
 }
 
-static void draw_hud(const strike_game_loop *game, bool show_fps, const strike_net *network)
+static void draw_hud(const strike_game_loop *game, const strike_net *network)
 {
     const strike_match_runtime *runtime = &game->runtime;
     const strike_player *player = &runtime->player;
@@ -252,7 +253,6 @@ static void draw_hud(const strike_game_loop *game, bool show_fps, const strike_n
             DrawText(strike_net_timed_out(network) ? "1v1  DISCONNECTED" : "1v1  CONNECTING...",
                      width - 220, 16, 16, (Color){235, 190, 115, 255});
     }
-    if (show_fps) DrawFPS(width - 95, 14);
 }
 
 int main(int argc, char **argv)
@@ -356,7 +356,10 @@ int main(int argc, char **argv)
     Shader surface=strike_surface_shader(false), hand=strike_surface_shader(true);
     float clock_time=0, phase=0, stride=0;
     float turn=0,tilt=0,land=0,previous_y=0;
+    sl_meter meter;
+    sl_meter_open(&meter,getenv("SL_FRAME_CSV"));
     while (running && !WindowShouldClose() && !game.quit_requested) {
+        double frame_start = GetTime();
         const float dt = GetFrameTime();
         const unsigned long shots_before_update = game.combat.shots_fired;
         strike_net_state local_network_state;
@@ -421,6 +424,7 @@ int main(int argc, char **argv)
             running=strike_game_loop_start_match(&game);
         if(game.state==STRIKE_GAME_LOOP_MENU && game.runtime.level.map_id!=(strike_map_id)game.settings.map)
             if(!strike_match_runtime_load_map(&game.runtime,game.settings.map))break;
+        double render = GetTime();
         BeginDrawing();
         ClearBackground((Color){139, 186, 215, 255});
         if(game.state==STRIKE_GAME_LOOP_MENU){
@@ -474,14 +478,18 @@ int main(int argc, char **argv)
             sl_style_view(ui.bag.item[player->current],ui.bag.gloves,false);
             strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
         }
-        draw_hud(&game, game.settings.show_fps, network_enabled ? &network : NULL);
+        draw_hud(&game, network_enabled ? &network : NULL);
         }
+        sl_meter_draw(&meter,&game,ui.page,GetScreenWidth(),render);
         sl_ui_draw(&ui,&game,hand,GetScreenWidth(),GetScreenHeight(),GetMousePosition(),
                    IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),(float)GetTime());
+        double present = GetTime();
         EndDrawing();
+        sl_meter_finish(&meter,frame_start,render,present,GetTime());
     }
 
     strike_input_set_captured(&game.input, false);
+    sl_meter_close(&meter);
     UnloadShader(surface);
     UnloadShader(hand);
     UnloadFont(ui.font);
