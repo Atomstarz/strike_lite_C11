@@ -10,11 +10,11 @@
 static const char *const k_key_ids[STRIKE_ACTION_COUNT] = {
     "key_forward", "key_back", "key_left", "key_right", "key_jump", "key_crouch",
     "key_quiet", "key_reload", "key_use", "key_buy", "key_inspect",
-    "key_fire", "key_aim", "key_next", "key_primary", "key_secondary", "key_melee"
+    "key_fire", "key_aim", "key_next", "key_primary", "key_secondary", "key_melee", "key_drop", "key_pickup"
 };
 static const int k_default_keys[STRIKE_ACTION_COUNT] = {
     87, 83, 65, 68, 32, 341, 340, 82, 69, 66, 70,
-    STRIKE_MOUSE_BUTTON_BASE, STRIKE_MOUSE_BUTTON_BASE+1, 81, 49, 50, 51
+    STRIKE_MOUSE_BUTTON_BASE, STRIKE_MOUSE_BUTTON_BASE+1, 81, 49, 50, 51, 'G', 'X'
 };
 
 static char *trim(char *text)
@@ -131,7 +131,7 @@ const char *strike_settings_action_name(int action)
     static const char *const names[STRIKE_ACTION_COUNT] = {
         "Forward", "Back", "Left", "Right", "Jump", "Crouch", "Walk (quiet)",
         "Reload", "Use / Plant / Defuse", "Buy menu", "Inspect weapon",
-        "Fire", "Aim", "Next weapon", "Primary", "Secondary", "Melee"
+        "Fire", "Aim", "Next weapon", "Primary", "Secondary", "Melee", "Drop", "Pick up"
     };
     return action >= 0 && action < STRIKE_ACTION_COUNT ? names[action] : "Unknown";
 }
@@ -235,6 +235,17 @@ bool strike_settings_load(strike_settings *s, const char *path)
     if (disp_v < 2) { s->display_mode = s->fullscreen ? 1 : 0; s->vsync = false; }
     if (keys_v < 2) memcpy(s->keys, k_default_keys, sizeof(k_default_keys));
     else if (keys_v < 3) s->keys[STRIKE_ACT_INSPECT] = 70;
+    /* Старые пользовательские G и X имеют приоритет. */
+    if(keys_v<5){
+        for(int a=STRIKE_ACT_DROP;a<=STRIKE_ACT_PICKUP;a++){
+            const char *choices=a==STRIKE_ACT_DROP?"GJVZXCLMNOTUYHPK67890":"XJVZGCLMNOTUYHPK67890";
+            for(;*choices;choices++){
+                int j=0;
+                while(j<a && s->keys[j]!=*choices)++j;
+                if(j==a){s->keys[a]=*choices;break;}
+            }
+        }
+    }
     strike_settings_clamp(s);
     return true;
 }
@@ -273,7 +284,7 @@ bool strike_settings_save(const strike_settings *settings, const char *path)
         s.rule_round_time, s.rule_freeze, s.rule_start_money, s.rule_reward_pct,
         s.rule_bomb_time, s.rule_plant_time, s.rule_defuse_time, s.rule_capture_time, s.rule_core_hp,
         s.mp_addr, s.mp_port);
-    (void)fprintf(file, "keys_v=4\nwheel_cycle=%d\n", s.wheel_cycle);
+    (void)fprintf(file, "keys_v=5\nwheel_cycle=%d\n", s.wheel_cycle);
     for (i = 0; i < STRIKE_ACTION_COUNT; ++i)
         (void)fprintf(file, "%s=%d\n", k_key_ids[i], s.keys[i]);
     if (ferror(file)) { (void)fclose(file); return false; }

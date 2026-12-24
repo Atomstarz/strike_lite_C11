@@ -109,6 +109,14 @@ static void test_legacy_versions(void)
     assert(loaded.keys[STRIKE_ACT_JUMP] == 456);
     assert(loaded.keys[STRIKE_ACT_INSPECT] == 70);
     assert(loaded.res_w == 1600);
+    file=fopen(path,"w");
+    assert(file);
+    fputs("keys_v=4\nkey_fire=71\nkey_jump=88\n",file);
+    assert(!fclose(file));
+    assert(strike_settings_load(&loaded,path));
+    assert(loaded.keys[STRIKE_ACT_FIRE]=='G' && loaded.keys[STRIKE_ACT_JUMP]=='X');
+    for(int a=STRIKE_ACT_DROP;a<=STRIKE_ACT_PICKUP;a++)
+        for(int j=0;j<a;j++)assert(loaded.keys[j]!=loaded.keys[a]);
     (void)remove(path);
 }
 

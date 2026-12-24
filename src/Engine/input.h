@@ -26,7 +26,7 @@ typedef struct strike_input_frame {
     bool crouch, quiet;
     bool fire_held, fire_pressed;
     bool reload_pressed, inspect_pressed;
-    bool next_weapon, escape_pressed;
+    bool next_weapon, escape_pressed, drop_pressed, pickup_pressed;
     bool aim_held, use_held, buy_pressed;
     int weapon_slot; /* 1..3, zero when no slot key was pressed */
 } strike_input_frame;

@@ -264,7 +264,7 @@ target_include_directories(strike_objectives PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(strike_objectives PUBLIC
     strike_match_session strike_economy strike_player strike_enemy strike_level)
 
-add_library(strike_match_runtime STATIC src/Game/match_runtime.c)
+add_library(strike_match_runtime STATIC src/Game/match_runtime.c src/Game/drops.c)
 target_include_directories(strike_match_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(strike_match_runtime PUBLIC
     strike_objectives strike_match_session strike_economy strike_player
@@ -362,6 +362,14 @@ if(BUILD_TESTING)
 
     add_executable(game_loop_test tests/game_loop_test.c)
     target_link_libraries(game_loop_test PRIVATE strike_game_loop)
+    add_executable(drops_test tests/drops_test.c)
+    target_link_libraries(drops_test PRIVATE strike_game_loop)
+    add_test(NAME ground_weapons COMMAND drops_test)
+    if(MSVC)
+        target_compile_options(drops_test PRIVATE /UNDEBUG)
+    else()
+        target_compile_options(drops_test PRIVATE -UNDEBUG)
+    endif()
     add_executable(duel_test tests/duel_test.c)
     target_link_libraries(duel_test PRIVATE strike_game_loop)
     add_test(NAME duel COMMAND duel_test)

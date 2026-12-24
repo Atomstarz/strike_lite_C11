@@ -250,6 +250,19 @@ void strike_game_loop_update(strike_game_loop *game, float dt)
         return;
     }
 
+    if (!game->runtime.duel && strike_player_alive(player) &&
+        (game->runtime.match.phase==STRIKE_MATCH_FREEZE || game->runtime.match.phase==STRIKE_MATCH_LIVE) &&
+        (input_copy.drop_pressed || input_copy.pickup_pressed)) {
+        bool changed=input_copy.drop_pressed ? strike_drop_weapon(&game->runtime,false)
+                                            : strike_pickup_weapon(&game->runtime);
+        if(changed){
+            strike_input_reset_latches(&game->input);
+            game->wait_release=true;
+            input_copy.aim_held=false;
+            input_copy.weapon_slot=0;
+            input_copy.next_weapon=false;
+        }
+    }
     if (input_copy.weapon_slot >= 1 && input_copy.weapon_slot <= 3) {
         strike_player_select_slot(player, input_copy.weapon_slot - 1);
         strike_input_reset_latches(&game->input);

@@ -89,7 +89,7 @@ static void launch(canvas *c,strike_game_loop *g,bool range)
 static const char *const action_ru[STRIKE_ACTION_COUNT]={
     "Вперёд","Назад","Влево","Вправо","Прыжок","Присесть","Тихий шаг","Перезарядка",
     "Использовать","Магазин","Осмотр","Стрельба","Прицеливание","Следующее оружие",
-    "Основное оружие","Пистолет","Нож"
+    "Основное оружие","Пистолет","Нож","Выбросить оружие","Подобрать оружие"
 };
 
 static const char *sl_button_name(int code,char buf[32])
@@ -150,9 +150,9 @@ static void bindings(canvas *c,strike_game_loop *g)
     sl_ui *u=c->ui;
     static const int order[]={
         STRIKE_ACT_FORWARD,STRIKE_ACT_BACK,STRIKE_ACT_LEFT,STRIKE_ACT_RIGHT,
-        STRIKE_ACT_JUMP,STRIKE_ACT_CROUCH,STRIKE_ACT_QUIET,STRIKE_ACT_USE,STRIKE_ACT_BUY,
+        STRIKE_ACT_JUMP,STRIKE_ACT_CROUCH,STRIKE_ACT_QUIET,STRIKE_ACT_USE,STRIKE_ACT_BUY,STRIKE_ACT_PICKUP,
         STRIKE_ACT_FIRE,STRIKE_ACT_AIM,STRIKE_ACT_RELOAD,STRIKE_ACT_INSPECT,
-        STRIKE_ACT_PRIMARY,STRIKE_ACT_SECONDARY,STRIKE_ACT_MELEE,STRIKE_ACT_NEXT
+        STRIKE_ACT_PRIMARY,STRIKE_ACT_SECONDARY,STRIKE_ACT_MELEE,STRIKE_ACT_NEXT,STRIKE_ACT_DROP
     };
     _Static_assert(sizeof order/sizeof *order==STRIKE_ACTION_COUNT,"bindings");
     DrawRectangle(47,30,1186,641,ink);
@@ -164,7 +164,7 @@ static void bindings(canvas *c,strike_game_loop *g)
     bool click=c->click;
     if(u->listen>=0)c->click=false;
     for(int i=0;i<STRIKE_ACTION_COUNT;i++){
-        int a=order[i],x=i<9?82:661,y=145+45*(i%9);
+        int a=order[i],x=i<10?82:661,y=145+41*(i%10);
         char name[32];
         DrawRectangle(x,y,534,40,(Color){25,38,53,255});
         label(c,x+14,y+8,20,light,action_ru[a]);
@@ -173,7 +173,7 @@ static void bindings(canvas *c,strike_game_loop *g)
             click=false;
         }
     }
-    if(button(c,661,505,534,40,u->cycle?"Смена оружия колесом    /    Вкл":"Смена оружия колесом    /    Выкл",u->cycle))
+    if(button(c,661,514,534,40,u->cycle?"Смена оружия колесом    /    Вкл":"Смена оружия колесом    /    Выкл",u->cycle))
         u->cycle=!u->cycle;
     DrawLine(82,565,1195,565,field);
     if(button(c,82,589,250,51,"Сбросить клавиши",false)){

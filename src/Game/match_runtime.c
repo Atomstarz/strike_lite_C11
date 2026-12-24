@@ -96,6 +96,8 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
     size_t i;
     mv_vec3 player_spawn;
 
+    memset(runtime->drops,0,sizeof runtime->drops);
+    memset(runtime->bot_shots,0,sizeof runtime->bot_shots);
     if (runtime->player_died_last_round)
         strike_player_reset_loadout(&runtime->player);
     runtime->player_died_last_round = false;
@@ -155,6 +157,7 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
     strike_match_runtime_drop_bomb(runtime, victim_id, victim_position);
 
     if (victim_id == 0) {
+        strike_drop_weapon(runtime,true);
         runtime->player_died_last_round = true;
         emit_runtime_event(runtime, STRIKE_RUNTIME_PLAYER_DIED, killer_id, 0,
                            (int)runtime->match.player_team, 0.0f, false,
@@ -162,6 +165,7 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
     } else {
         strike_enemy *victim = runtime_enemy_by_id(runtime, victim_id);
         if (victim != NULL) {
+            strike_drop_bot(runtime,(size_t)(victim-runtime->enemies));
             victim->armor = 0.0f;
             victim->rifle = false;
             victim->kit = false;
@@ -215,6 +219,7 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
 
         result = strike_enemy_update(enemy, dt, &world, targets, target_count);
         if (!result.fired) continue;
+        ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
                            result.target_id, enemy->team, result.damage,
                            result.hit, result.from, result.to, NULL);

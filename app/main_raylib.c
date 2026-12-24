@@ -127,6 +127,12 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
     const strike_level *level = &runtime->level;
     size_t i;
     strike_draw_level(level,surface);
+    int near_item=strike_near_drop(runtime);
+    for(int j=0;j<STRIKE_DROP_CAP;j++){
+        const strike_drop *d=&runtime->drops[j];
+        if(!d->active || mv_vec3_length(mv_vec3_sub(d->pos,runtime->player.pos))>18)continue;
+        sl_ground_gun(&runtime->weapons.items[d->id],to_vector3(d->pos),d->yaw,j==near_item);
+    }
 
     if(runtime->duel){ /* No objective markers in duels. */ }else if(level->map_id==STRIKE_MAP_RANGE){
         for(int j=0;j<5;j++){
@@ -502,6 +508,25 @@ int main(int argc, char **argv)
             strike_viewmodel(hand,active,pose,ct,(float)GetScreenWidth()/(float)GetScreenHeight());
         }
         draw_hud(&game, network_enabled ? &network : NULL);
+        if(game.state==STRIKE_GAME_LOOP_PLAYING && !game.buy_open &&
+           (game.runtime.match.phase==STRIKE_MATCH_LIVE || game.runtime.match.phase==STRIKE_MATCH_FREEZE)){
+            int at=strike_near_drop(&game.runtime);
+            if(at>=0){
+                const strike_drop *d=&game.runtime.drops[at];
+                const strike_weapon_def *def=&game.runtime.weapons.items[d->id];
+                char key[32];
+                const char *action="Подобрать";
+                for(size_t j=0;j<player->weapon_count;j++)
+                    if(player->owned[j] && player->weapons[j].def.slot==def->slot)action="Заменить на";
+                const char *name=strike_input_key_name(game.settings.keys[STRIKE_ACT_PICKUP],key,sizeof key);
+                const char *msg=TextFormat("[%s]  %s  %s     %d / %d",name,action,def->name,d->mag,d->reserve);
+                int w=(int)MeasureTextEx(ui.font,msg,18,0.5f).x+36;
+                int x=(GetScreenWidth()-w)/2,y=GetScreenHeight()/2+64;
+                DrawRectangle(x,y,w,40,(Color){8,16,24,226});
+                DrawRectangle(x,y,4,40,(Color){244,183,68,255});
+                DrawTextEx(ui.font,msg,(Vector2){(float)x+18,(float)y+10},18,0.5f,RAYWHITE);
+            }
+        }
         }
         sl_meter_draw(&meter,&game,ui.page,GetScreenWidth(),render);
         sl_ui_draw(&ui,&game,hand,GetScreenWidth(),GetScreenHeight(),GetMousePosition(),

@@ -161,6 +161,8 @@ void strike_input_update(strike_input *input)
     f->quiet = code_down(input, input->bindings[STRIKE_ACT_QUIET]);
     f->fire_held = code_down(input, input->bindings[STRIKE_ACT_FIRE]);
     f->fire_pressed = code_pressed(input, input->bindings[STRIKE_ACT_FIRE]);
+    f->drop_pressed=code_pressed(input,input->bindings[STRIKE_ACT_DROP]);
+    f->pickup_pressed=code_pressed(input,input->bindings[STRIKE_ACT_PICKUP]);
     f->reload_pressed = code_pressed(input, input->bindings[STRIKE_ACT_RELOAD]);
     f->inspect_pressed = code_pressed(input, input->bindings[STRIKE_ACT_INSPECT]);
     for (i = 0; i < 3; ++i) {
