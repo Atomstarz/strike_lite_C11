@@ -37,14 +37,17 @@ static void guest_shot(strike_match_runtime *r,const strike_net_event *shot)
     if(!isfinite(offset)||offset>3)return;
     mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(end,eye));
     if(!isfinite(dir.x)||!isfinite(dir.y)||!isfinite(dir.z)||mv_vec3_length(dir)<.9f)return;
-    strike_enemy target={0};
-    target.pos=r->player.pos;
-    bool head=false;
-    float d,wall;
-    if(!strike_enemy_ray_hit(&target,eye,dir,w->range,&d,&head))return;
-    if(strike_level_raycast(&r->level,eye,dir,d,&wall))return;
-    float damage=w->damage*(head?w->head_mul:1)*(w->melee?1:powf(w->range_mod,d/12.5f));
-    strike_match_runtime_apply_damage(r,0,damage,1,eye,w->armor_pen);
+    strike_hitgroup group;
+    float d;
+    if(!strike_trace_body(r->player.pos,r->player.yaw,r->player.crouching,
+                          eye,dir,w->range,&d,&group))return;
+    float retention=strike_cover_retention(&r->level,eye,dir,d,w->melee?0:w->pen_power);
+    float damage=strike_hit_damage(w,group,d)*retention;
+    if(w->melee){
+        mv_vec3 flat=mv_vec3_normalize(mv_vec3_make(dir.x,0,dir.z));
+        if(flat.x*sinf(r->player.yaw)-flat.z*cosf(r->player.yaw)>.5f)damage*=w->backstab;
+    }
+    strike_match_runtime_apply_hit(r,0,damage,1,eye,w->armor_pen,group);
 }
 void sl_duel_step(strike_game_loop *g,bool host,const strike_net_state *peer,
                   const strike_net_event_list *events,float dt)
@@ -73,6 +76,7 @@ void sl_duel_step(strike_game_loop *g,bool host,const strike_net_state *peer,
     }else if(peer->round_generation!=(unsigned)m->round_no)return;
     r->enemies[0].pos=mv_vec3_make(peer->x,peer->y,peer->z);
     r->enemies[0].yaw=peer->yaw;
+    r->enemies[0].crouching=(peer->flags&4u)!=0;
     if(host){
         if(m->phase==STRIKE_MATCH_LIVE){
             for(size_t i=0;i<events->count && strike_player_alive(&r->player);i++)

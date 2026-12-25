@@ -74,6 +74,7 @@ typedef struct strike_ladder { float x,z,top; } strike_ladder;
 typedef struct strike_level {
     strike_ladder ladder;
     strike_level_box *boxes;
+    strike_ray_box_hit *shot_hits; /* Буфер карты для последовательной трассировки. */
     size_t box_count;
     size_t box_capacity;
     size_t core_index;
@@ -117,6 +118,8 @@ bool strike_level_move(strike_level *level, mv_vec3 *position, mv_vec3 *velocity
                        float radius, float height, float dt);
 bool strike_level_raycast(const strike_level *level, mv_vec3 origin, mv_vec3 direction,
                           float max_distance, float *distance_out);
+float strike_wall_retention(strike_material material,float thickness,float power);
+float strike_cover_retention(strike_level *level,mv_vec3 from,mv_vec3 dir,float distance,float power);
 size_t strike_level_ray_boxes(const strike_level *level, mv_vec3 origin, mv_vec3 direction,
                               float max_distance, strike_ray_box_hit *hits, size_t capacity);
 mv_vec3 strike_level_random_open_point(strike_level *level);

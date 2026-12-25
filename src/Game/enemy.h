@@ -15,13 +15,22 @@ extern "C" {
 
 #define STRIKE_ENEMY_PATH_MAX 256
 
+typedef enum strike_hitgroup {
+    HIT_CHEST, HIT_HEAD, HIT_STOMACH, HIT_ARM_L, HIT_ARM_R,
+    HIT_LEG_L, HIT_LEG_R, HIT_ZONE_COUNT
+} strike_hitgroup;
+
+strike_aabb strike_zone_box(strike_hitgroup group, bool duck);
+bool strike_trace_body(mv_vec3 feet, float yaw, bool duck, mv_vec3 origin,
+                       mv_vec3 dir, float limit, float *distance, strike_hitgroup *zone);
+
 /* Potential opponent supplied by the game/match layer. id=0 is normally the player. */
 typedef struct strike_target_info {
     int id;
     mv_vec3 pos;
     mv_vec3 eye;
     bool crouching;
-    float noise;
+    float noise, yaw;
 } strike_target_info;
 
 typedef struct strike_enemy_event {
@@ -31,6 +40,8 @@ typedef struct strike_enemy_event {
     mv_vec3 from;
     mv_vec3 to;
     int target_id;
+    strike_hitgroup group;
+    float target_distance; /* До цели за возможной преградой. */
 } strike_enemy_event;
 
 typedef enum strike_enemy_state {
@@ -68,6 +79,7 @@ typedef struct strike_enemy {
     int team;
     int id;
     float armor;
+    bool helmet, crouching;
     int money;
     bool rifle;
     bool kit;
@@ -108,7 +120,6 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
                                        const strike_target_info *targets,
                                        size_t target_count);
 bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from);
-strike_aabb strike_enemy_bounds(const strike_enemy *enemy,bool head);
 bool strike_enemy_ray_hit(const strike_enemy *enemy, mv_vec3 origin, mv_vec3 direction,
                           float max_distance, float *distance_out, bool *head_out);
 

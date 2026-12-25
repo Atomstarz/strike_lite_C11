@@ -37,6 +37,10 @@ static bool reserve_boxes(strike_level *level, size_t needed)
     new_boxes = (strike_level_box *)realloc(level->boxes, capacity * sizeof(*new_boxes));
     if (new_boxes == NULL) return false;
     level->boxes = new_boxes;
+    if(capacity>SIZE_MAX/sizeof(*level->shot_hits))return false;
+    strike_ray_box_hit *hits=realloc(level->shot_hits,capacity*sizeof *hits);
+    if(!hits)return false;
+    level->shot_hits=hits;
     level->box_capacity = capacity;
     return true;
 }
@@ -44,6 +48,7 @@ static bool reserve_boxes(strike_level *level, size_t needed)
 void strike_level_destroy(strike_level *level)
 {
     if (level == NULL) return;
+    free(level->shot_hits);
     free(level->boxes);
     memset(level, 0, sizeof(*level));
 }
@@ -294,6 +299,26 @@ bool strike_level_raycast(const strike_level *level, mv_vec3 origin, mv_vec3 dir
 static bool hit_less(strike_ray_box_hit a, strike_ray_box_hit b)
 {
     return a.t_in < b.t_in;
+}
+
+float strike_wall_retention(strike_material material,float thickness,float power)
+{
+    float factor=strike_material_penetration(material);
+    return factor>0 && power>0?powf(factor,thickness/(.5f*fmaxf(.1f,power))):0;
+}
+
+float strike_cover_retention(strike_level *level,mv_vec3 from,mv_vec3 dir,float distance,float power)
+{
+    if(!level->box_count)return 1;
+    if(!level->shot_hits)return 0;
+    size_t n=strike_level_ray_boxes(level,from,dir,distance,level->shot_hits,level->box_count);
+    float retention=1;
+    for(size_t i=0;i<n;i++){
+        strike_ray_box_hit hit=level->shot_hits[i];
+        retention*=strike_wall_retention(level->boxes[hit.box_index].material,hit.t_out-hit.t_in,power);
+        if(retention<.12f)return 0;
+    }
+    return retention;
 }
 
 size_t strike_level_ray_boxes(const strike_level *level, mv_vec3 origin, mv_vec3 direction,

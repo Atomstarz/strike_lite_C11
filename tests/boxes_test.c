@@ -170,7 +170,7 @@ static void spray_run(int fps,int id,float reference[20][2])
 
 static void test_spray(void)
 {
-    const int fps[]={64,120,144,240,300,400};
+    const int fps[]={64,120,144,240,300,360,400};
     for(int id=0;id<2;id++){
         float ref[20][2]={0};
         for(size_t i=0;i<sizeof fps/sizeof *fps;i++)spray_run(fps[i],id,ref);
@@ -230,5 +230,7 @@ int main(void)
     unsigned int result=replay(30);
     assert(result==replay(60));
     assert(result==replay(144));
+    assert(result==replay(120));
     assert(result==replay(240));
+    assert(result==replay(360));
 }

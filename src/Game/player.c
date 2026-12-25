@@ -81,6 +81,7 @@ void strike_player_reset_loadout(strike_player *player)
     for (i = 0; i < player->weapon_count; ++i)
         player->owned[i] = player->weapons[i].def.price == 0;
     player->armor = 0.0f;
+    player->helmet = false;
     player->kit = false;
 }
 
@@ -96,6 +97,7 @@ void strike_player_reset(strike_player *player, mv_vec3 spawn_position)
     player->vel = mv_vec3_make(0.0f, 0.0f, 0.0f);
     player->yaw = 0.0f;
     player->pitch = 0.0f;
+    player->landing=0; player->recoil_return=2.5f;
     player->punch_pitch = 0.0f;
     player->punch_yaw = 0.0f;
     player->pending_pitch=player->pending_yaw=0;
@@ -241,8 +243,8 @@ float strike_player_spread_degrees(const strike_player *player)
     if(player->crouching && player->on_ground)
         spread*=1-.4f*(1-motion)*(1-player->movement_state.rise_fraction);
     spread+=penalty;
-    if(!player->on_ground)spread+=2;
-    spread += min_float((float)weapon->spray_index * definition->spray_inc, definition->max_spray);
+    if(!player->on_ground)spread+=definition->air_spread*(1+min_float(.6f,max_float(0,-player->vel.y)*.07f));
+    spread+=player->landing*definition->landing_spread+strike_weapon_bloom(weapon);
     return spread;
 }
 
@@ -318,7 +320,7 @@ void strike_player_update_view(strike_player *player, strike_player_view_input i
     strike_player_look(player,input,sensitivity_degrees_per_pixel,invert_y);
     /* Точное затухание двух компонент. Суммарный импульс возвращается
        к нулю с прежней скоростью, остаток плавно передаётся в прицел. */
-    const float decay=expf(-2.5f*dt), fast=expf(-48*dt);
+    const float decay=expf(-(player->recoil_return>0?player->recoil_return:2.5f)*dt), fast=expf(-48*dt);
     player->punch_pitch=player->punch_pitch*decay+player->pending_pitch*(decay-fast);
     player->punch_yaw=player->punch_yaw*decay+player->pending_yaw*(decay-fast);
     player->pending_pitch*=fast;
@@ -359,6 +361,8 @@ mv_events strike_player_tick(strike_player *player, const mv_input_state *input,
     float blend=1-expf(-12*strike_player_tick_dt(player));
     player->crouch_amount+=(target-player->crouch_amount)*blend;
 
+    player->landing=max_float(0,player->landing-strike_player_tick_dt(player)*4);
+    if(events.landed)player->landing=min_float(1,max_float(0,(events.fall_speed-100)/200));
     if (events.landed && events.fall_speed > 200.0f) player->land_noise_ticks = 26;
     else if (player->land_noise_ticks > 0) --player->land_noise_ticks;
     player->noise = player->land_noise_ticks > 0 ? 14.0f :

@@ -174,6 +174,11 @@ static void test_movement_tick_and_crouch(void)
     for (i = 0; i < 100 && !player.on_ground; ++i)
         (void)strike_player_tick(&player, &input, &world, -1.0f);
     assert(player.on_ground);
+    /* landing_penalty_test */
+    assert(player.landing>0);
+    float after=strike_player_spread_degrees(&player);
+    for(i=0;i<18;i++)(void)strike_player_tick(&player,&input,&world,-1);
+    assert(player.landing==0 && strike_player_spread_degrees(&player)<after);
 }
 
 static void test_dead_player_and_accuracy(void)

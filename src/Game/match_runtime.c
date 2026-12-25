@@ -105,7 +105,7 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
         for(i=0;i<runtime->enemy_count;i++){
             strike_enemy *e=&runtime->enemies[i];
             e->money=800;
-            e->armor=0;
+            e->armor=0;e->helmet=false;
             e->rifle=e->kit=false;
         }
     }
@@ -146,6 +146,7 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             enemy->team == STRIKE_TEAM_ATTACK ? 0.0f : RUNTIME_PI);
         if (was_dead) {
             enemy->armor = 0.0f;
+            enemy->helmet = false;
             enemy->rifle = false;
             enemy->kit = false;
         }
@@ -160,6 +161,7 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
         }
         strike_player_select_slot(&runtime->player,0);
         runtime->player.armor=100;
+        runtime->player.helmet=true;
     }
     if(boxes){
         for(i=0;i<runtime->enemy_count;i++){
@@ -169,7 +171,7 @@ static void runtime_start_world_round(strike_match_runtime *runtime)
             e->goal=mv_vec3_make(dir*lanes[(i+(size_t)runtime->match.round_no)%5],0,-dir*10);
             e->has_goal=true;
             e->hold=false;
-            if(!paid){e->rifle=true;e->armor=100;}
+            if(!paid){e->rifle=true;e->armor=100;e->helmet=true;}
             if(runtime->compact)e->goal.z*=.8f;
         }
     }else{
@@ -207,6 +209,7 @@ static void runtime_on_kill(strike_match_runtime *runtime, int killer_id, int vi
         if (victim != NULL) {
             strike_drop_bot(runtime,(size_t)(victim-runtime->enemies));
             victim->armor = 0.0f;
+            victim->helmet = false;
             victim->rifle = false;
             victim->kit = false;
             emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_DIED, killer_id, victim_id,
@@ -241,6 +244,7 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
             targets[target_count].id = 0;
             targets[target_count].pos = runtime->player.pos;
             targets[target_count].eye = strike_player_eye_position(&runtime->player);
+            targets[target_count].yaw = runtime->player.yaw;
             targets[target_count].crouching = runtime->player.crouching;
             targets[target_count].noise = noise;
             ++target_count;
@@ -252,7 +256,8 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
             targets[target_count].id = other->id;
             targets[target_count].pos = other->pos;
             targets[target_count].eye = strike_enemy_eye_position(other);
-            targets[target_count].crouching = false;
+            targets[target_count].yaw = other->yaw;
+            targets[target_count].crouching = other->crouching;
             targets[target_count].noise = strike_enemy_noise(other);
             ++target_count;
         }
@@ -273,15 +278,27 @@ static void runtime_update_bots(strike_match_runtime *runtime, float dt,
             enemy->repath_timer=0;
         }
         result = strike_enemy_update(enemy, dt, &world, targets, target_count);
-        if(boxes && result.fired)result.damage=enemy->rifle?30.f:22.f;
         if (!result.fired) continue;
+        const char *id=enemy->rifle?(enemy->team==STRIKE_TEAM_ATTACK?"ak47":"m4"):"pistol";
+        const strike_weapon_def *gun=strike_weapon_find(&runtime->weapons,id);
+        if(gun && result.target_distance>0){
+            float d=result.target_distance;
+            float retained=1;
+            if(!result.hit){
+                mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(result.to,result.from));
+                retained=strike_cover_retention(&runtime->level,result.from,dir,d,gun->pen_power);
+                if(retained>0)result.to=mv_vec3_add(result.from,mv_vec3_scale(dir,d));
+            }
+            result.hit=d<=gun->range && retained>0;
+            result.damage=strike_hit_damage(gun,result.group,d)*retained;
+        }
         ++runtime->bot_shots[i];
         emit_runtime_event(runtime, STRIKE_RUNTIME_BOT_SHOT, enemy->id,
                            result.target_id, enemy->team, result.damage,
                            result.hit, result.from, result.to, NULL);
         if (result.hit) {
-            (void)strike_match_runtime_apply_damage(runtime, result.target_id,
-                result.damage, enemy->id, enemy->pos, boxes && enemy->rifle ? .72f : .5f);
+            (void)strike_match_runtime_apply_hit(runtime, result.target_id,
+                result.damage, enemy->id, enemy->pos, gun?gun->armor_pen:.5f,result.group);
         }
     }
 }
@@ -388,7 +405,7 @@ static void target_tick(strike_match_runtime *r,float dt)
             r->respawn[i]=0;
         }
         e->pos=p;
-        e->armor=0;
+        e->armor=0;e->helmet=false;
         e->hit_flash=fmaxf(0,e->hit_flash-dt);
     }
     strike_weapon *w=strike_player_weapon(&r->player);
@@ -574,19 +591,45 @@ bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
                                        int attacker_id, mv_vec3 from,
                                        float armor_penetration)
 {
+    return strike_match_runtime_apply_hit(runtime,victim_id,damage,attacker_id,from,
+                                          armor_penetration,HIT_CHEST);
+}
+
+float strike_hit_damage(const strike_weapon_def *w,strike_hitgroup group,float distance)
+{
+    float mul=w->chest_mul;
+    switch(group){
+        case HIT_HEAD: mul=w->head_mul; break;
+        case HIT_STOMACH: mul=w->stomach_mul; break;
+        case HIT_ARM_L: case HIT_ARM_R: mul=w->arm_mul; break;
+        case HIT_LEG_L: case HIT_LEG_R: mul=w->leg_mul; break;
+        default: break;
+    }
+    return w->damage*mul*(w->melee?1:powf(w->range_mod,distance/12.5f));
+}
+
+static float absorb(float *armor,bool helmet,strike_hitgroup group,float damage,float pen)
+{
+    if(*armor<=0 || (group==HIT_HEAD && !helmet) ||
+       group==HIT_LEG_L || group==HIT_LEG_R)return damage;
+    float used=fminf(*armor,damage*(1-pen));
+    *armor-=used;
+    return damage-used;
+}
+
+bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,float damage,
+                                    int attacker_id,mv_vec3 from,float armor_penetration,
+                                    strike_hitgroup group)
+{
     bool killed = false;
-    if (runtime == NULL || !runtime->started || !isfinite(damage) || damage <= 0.0f)
+    if (runtime == NULL || !runtime->started || !isfinite(armor_penetration) || !isfinite(damage) || damage <= 0.0f)
         return false;
     armor_penetration = clamp_float(armor_penetration, 0.0f, 1.0f);
 
     if (victim_id == 0) {
         float applied = damage;
         if (!strike_player_alive(&runtime->player)) return false;
-        if (runtime->player.armor > 0.0f) {
-            runtime->player.armor = fmaxf(0.0f,
-                runtime->player.armor - damage * (1.0f - armor_penetration));
-            applied *= armor_penetration;
-        }
+        applied=absorb(&runtime->player.armor,runtime->player.helmet,group,damage,armor_penetration);
         strike_player_take_damage(&runtime->player, applied);
         if (!runtime->duel && applied>0 && strike_player_alive(&runtime->player)) {
             float angle=runtime->player.hurt_scale*fminf(1,applied/30.0f);
@@ -605,11 +648,7 @@ bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
     {
         strike_enemy *victim = runtime_enemy_by_id(runtime, victim_id);
         if (victim == NULL || !strike_enemy_alive(victim)) return false;
-        if (victim->armor > 0.0f) {
-            victim->armor = fmaxf(0.0f,
-                victim->armor - damage * (1.0f - armor_penetration));
-            damage *= armor_penetration;
-        }
+        damage=absorb(&victim->armor,victim->helmet,group,damage,armor_penetration);
         killed = strike_enemy_take_damage(victim, damage, from);
         if (killed) runtime_on_kill(runtime, attacker_id, victim_id, victim->pos);
         return killed;

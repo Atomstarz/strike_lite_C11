@@ -17,6 +17,23 @@ int main(void)
     strike_player_reset(&g.runtime.player,(mv_vec3){0,0,26});
     events.items[0]=(strike_net_event){.kind=1,.weapon_idx=2,.sound=1,.from_y=1.6f,.from_z=20,.to_y=1.6f,.to_z=26};
     events.count=1;
+    /* network_crouch_test — луч на высоте стоящей головы. */
+    g.runtime.player.crouching=true;
+    peer.flags|=4;
+    sl_duel_step(&g,true,&peer,&events,.01f);
+    assert(g.runtime.player.hp==100 && g.runtime.enemies[0].crouching);
+    g.runtime.player.crouching=false;
+    peer.flags=17;
+    /* network_hit_validation_test — бетон и неверная точка выстрела. */
+    size_t count=g.runtime.level.box_count;
+    assert(strike_level_add_box(&g.runtime.level,0,23,2,1,3,STRIKE_MAT_CONCRETE,(mv_vec3){0}));
+    sl_duel_step(&g,true,&peer,&events,.01f);
+    assert(g.runtime.player.hp==100 && !g.runtime.enemies[0].crouching);
+    g.runtime.level.box_count=count;
+    events.items[0].from_z=25;
+    sl_duel_step(&g,true,&peer,&events,.01f);
+    assert(g.runtime.player.hp==100);
+    events.items[0].from_z=20;
     sl_duel_step(&g,true,&peer,&events,.01f);
     assert(g.runtime.match.score_defend==1 && !strike_player_alive(&g.runtime.player));
     events.count=0;

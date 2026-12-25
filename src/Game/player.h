@@ -31,6 +31,7 @@ typedef struct strike_player {
     float punch_yaw;
     float pending_pitch, pending_yaw; /* Радианы, ещё не переданные камере. */
     float recoil_scale, base_scale, move_scale, hurt_scale;
+    float landing, recoil_return;
     float hp;
     bool on_ground;
     bool crouching;
@@ -42,6 +43,7 @@ typedef struct strike_player {
     bool frozen;
     bool kit;
     float armor;
+    bool helmet;
 
     strike_weapon weapons[STRIKE_PLAYER_MAX_WEAPONS];
     bool owned[STRIKE_PLAYER_MAX_WEAPONS];

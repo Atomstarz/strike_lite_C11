@@ -359,7 +359,12 @@ static void buy(canvas *c,strike_game_loop *g)
         }
     }
     if(!range){
-        if(button(c,90,536,355,51,"Броня    $650    H",false)||shop_pressed(g,KEY_H))pick=STRIKE_BUY_ARMOR;
+        int vest=strike_gear_cost(&r->player,STRIKE_BUY_ARMOR);
+        int full=strike_gear_cost(&r->player,STRIKE_BUY_FULL);
+        const char *text=vest?TextFormat("H  %s $%d",r->player.armor>0?"Ремонт":"Жилет",vest):"Жилет 100";
+        if(button(c,90,536,183,51,text,false)||shop_pressed(g,KEY_H))pick=STRIKE_BUY_ARMOR;
+        if(button(c,282,536,163,51,r->player.helmet?"Шлем есть":"Шлем $350",false))pick=STRIKE_BUY_HELMET;
+        if(button(c,834,602,355,49,full?TextFormat("Жилет + шлем   $%d",full):"Комплект есть",false))pick=STRIKE_BUY_FULL;
         if(r->level.map_id!=STRIKE_MAP_BOXES && (button(c,462,536,355,51,"Набор КТ    $400    K",false)||shop_pressed(g,KEY_K)))pick=STRIKE_BUY_DEFUSE_KIT;
     }
     for(int k=0;k<9 && k<count;k++)if(shop_pressed(g,KEY_ONE+k))pick=k;

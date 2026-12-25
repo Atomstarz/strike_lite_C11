@@ -57,7 +57,7 @@ static void test_scope_cycle(strike_input_backend backend)
     strike_weapon_catalog list;
     strike_weapon_catalog_default(&list);
     sl_expand(&list);
-    const int fps[]={30,64,400};
+    const int fps[]={30,60,64,120,144,240,360,400};
     int cases=0;
     for(size_t id=0;id<list.count;id++){
         const strike_weapon_def *def=&list.items[id];
@@ -162,7 +162,7 @@ static void test_range_cadence(strike_input_backend backend)
     s.map=STRIKE_MAP_RANGE;
     fake_input input={0};
     backend.context=&input;
-    const int fps[]={30,60,120,144,240};
+    const int fps[]={30,60,120,144,240,360};
     int cases=0;
     for(size_t id=0;id<list.count;id++){
         const strike_weapon_def *def=&list.items[id];
@@ -201,7 +201,7 @@ static void test_range_cadence(strike_input_backend backend)
 
 static void test_rebound_movement(strike_input_backend backend)
 {
-    const int fps[]={30,60,120,144,240};
+    const int fps[]={30,60,120,144,240,360};
     float reference=0;
     for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
         strike_game_loop g;
@@ -242,7 +242,7 @@ static void test_rebound_movement(strike_input_backend backend)
 
 static void test_stops(strike_input_backend b)
 {
-    const int fps[]={30,60,120,144,240};
+    const int fps[]={30,60,120,144,240,360};
     float reference[2]={0};
     for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
         for(int counter=0;counter<2;counter++){
@@ -279,7 +279,7 @@ static void test_stops(strike_input_backend b)
         }
     }
     assert(reference[1]<reference[0]);
-    printf("АК, 30–240 FPS, отпускание %.3f мс, контрстрейф %.3f мс\n",
+    printf("АК, 30–360 FPS, отпускание %.3f мс, контрстрейф %.3f мс\n",
            (double)reference[0],(double)reference[1]);
 }
 

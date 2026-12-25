@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "rlgl.h"
 #include "interface.h"
 #include "Engine/profile.h"
 #include "frame_meter.h"
@@ -153,12 +154,17 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
             const strike_enemy *e=&runtime->enemies[i];
             if(e==spectated || !strike_enemy_alive(e))continue;
             bool ally=e->team==(int)runtime->match.player_team;
-            for(int part=0;part<2;part++){
-                strike_aabb box=strike_enemy_bounds(e,part!=0);
+            rlPushMatrix();
+            rlTranslatef(e->pos.x,e->pos.y,e->pos.z);
+            rlRotatef(-e->yaw*RAD2DEG,0,1,0);
+            for(int part=0;part<HIT_ZONE_COUNT;part++){
+                strike_aabb box=strike_zone_box((strike_hitgroup)part,e->crouching);
                 mv_vec3 size=strike_aabb_size(box);
-                Color tint=ally?(part?SKYBLUE:BLUE):(part?ORANGE:RED);
+                bool head=part==HIT_HEAD;
+                Color tint=ally?(head?SKYBLUE:BLUE):(head?ORANGE:RED);
                 DrawCube(to_vector3(strike_aabb_center(box)),size.x,size.y,size.z,tint);
             }
+            rlPopMatrix();
         }
         EndShaderMode();
         return;
@@ -224,9 +230,13 @@ static void draw_world(Shader surface, const strike_game_loop *game, const strik
         mv_vec3 delta=mv_vec3_sub(enemy->pos,eye);
         if(mv_vec3_dot(delta,forward)<-2.2f)continue;
         float step=sinf((float)game->simulation_ticks*.17f+(float)i)*fminf(1,enemy->speed_now*.35f);
-        sl_operator(to_vector3(enemy->pos),enemy->yaw,enemy->team==STRIKE_TEAM_DEFEND,step,
+        rlPushMatrix();
+        rlTranslatef(enemy->pos.x,enemy->pos.y,enemy->pos.z);
+        if(enemy->crouching)rlScalef(1,1.35f/1.85f,1);
+        sl_operator((Vector3){0},enemy->yaw,enemy->team==STRIKE_TEAM_DEFEND,step,
                     sinf((float)game->simulation_ticks*.04f+(float)i),game->settings.quality>0 && mv_vec3_dot(delta,delta)<625,
                     enemy->hit_flash>0?WHITE:team_color);
+        rlPopMatrix();
     }
 
     EndShaderMode();
@@ -434,7 +444,7 @@ static void draw_hud(const strike_game_loop *game, const strike_net *network)
         return;
     }
     DrawRectangle(18, height - 76, 310, 58, (Color){7, 10, 15, 200});
-    (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d", (int)fmaxf(player->hp, 0.0f), (int)player->armor);
+    (void)snprintf(line, sizeof(line), "HP %3d   ARMOR %3d%s", (int)fmaxf(player->hp, 0.0f), (int)player->armor,player->helmet && player->armor>0?" +H":"");
     DrawText(line, 30, height - 66, 20, (Color){230, 240, 235, 255});
     (void)snprintf(line, sizeof(line), "$%d", money);
     if(boxes && !runtime->box_economy)snprintf(line,sizeof line,"HITS %lu / %lu",game->combat.hits,game->combat.shots_fired);
@@ -528,6 +538,7 @@ int main(int argc, char **argv)
     }
     (void)strike_weapon_catalog_load(&weapons, "assets/weapons/default_weapons.cfg");
     sl_expand(&weapons);
+    strike_weapon_profiles(&weapons,"assets/weapons/gunplay.cfg");
     memset(&input_backend, 0, sizeof(input_backend));
     input_backend.key_down = ray_key_down;
     input_backend.key_pressed = ray_key_pressed;

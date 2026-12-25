@@ -42,12 +42,9 @@ void sl_expand(strike_weapon_catalog *c)
         if(!strcmp(d->id,"ssg"))d->pen_power=1.55f;
         if(!d->melee){
             d->reload_time=v->reload;
-            for(size_t j=0;j<d->pattern_count;j++){
-                d->pattern[j].x*=d->damage/base->damage;
-                d->pattern[j].y*=1+.04f*(float)i;
-            }
         }
     }
+    strike_weapon_profiles(c,NULL);
     for(size_t i=0;i<c->count;i++)if(!strcmp(c->items[i].id,"m4"))
         snprintf(c->items[i].name,sizeof c->items[i].name,"M4A4");
 }

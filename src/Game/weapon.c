@@ -172,6 +172,10 @@ void strike_weapon_def_default(strike_weapon_def *d, const char *id)
     copy_text(d->id, sizeof(d->id), id != NULL ? id : "weapon");
     copy_text(d->name, sizeof(d->name), id != NULL ? id : "weapon");
     copy_text(d->visual, sizeof(d->visual), id != NULL ? id : "weapon");
+    d->chest_mul=d->arm_mul=d->kick_scale=1;
+    d->stomach_mul=1.25f; d->leg_mul=.75f;
+    d->return_rate=2.5f; d->recovery=.35f;
+    d->air_spread=2; d->landing_spread=1;
     d->damage = 20.0f;
     d->head_mul = 2.0f;
     d->interval = 0.1f;
@@ -198,7 +202,7 @@ void strike_weapon_def_default(strike_weapon_def *d, const char *id)
 
 static void build_definition(strike_weapon_def *d, const weapon_section *section)
 {
-    float recoil_pitch, recoil_ramp, recoil_yaw, recoil_drift;
+    float recoil_pitch, recoil_ramp;
     const char *sound;
     const char *slot;
     const char *team;
@@ -256,13 +260,10 @@ static void build_definition(strike_weapon_def *d, const weapon_section *section
 
     recoil_pitch = section_float(section, "recoil_pitch", 1.0f);
     recoil_ramp = section_float(section, "recoil_ramp", 10.0f);
-    recoil_yaw = section_float(section, "recoil_yaw", 0.4f);
-    recoil_drift = section_float(section, "recoil_drift", 0.0f);
     pattern_length = d->mag_size < 3 ? 3 : (d->mag_size > STRIKE_WEAPON_PATTERN_MAX ? STRIKE_WEAPON_PATTERN_MAX : d->mag_size);
     for (i = 0; i < pattern_length; ++i) {
         float pitch = (float)i < recoil_ramp ? recoil_pitch : recoil_pitch * 0.45f;
-        float yaw = i < 4 ? 0.0f : recoil_yaw * sinf((float)(i - 4) * 0.45f) + recoil_drift * (float)(i - 4);
-        d->pattern[i] = (strike_vec2){pitch, yaw};
+        d->pattern[i] = (strike_vec2){pitch,0};
     }
     d->pattern_count = (size_t)pattern_length;
 }
@@ -344,6 +345,7 @@ void strike_weapon_catalog_default(strike_weapon_catalog *catalog)
 {
     if (catalog == NULL) return;
     catalog_from_text(catalog, k_default_weapons_cfg);
+    strike_weapon_profiles(catalog,NULL);
 }
 
 bool strike_weapon_catalog_load(strike_weapon_catalog *catalog, const char *path)
@@ -369,6 +371,7 @@ bool strike_weapon_catalog_load(strike_weapon_catalog *catalog, const char *path
     }
     catalog_from_text(catalog, text != NULL ? text : k_default_weapons_cfg);
     free(text);
+    strike_weapon_profiles(catalog,NULL);
     return catalog->count > 0;
 }
 
@@ -440,7 +443,10 @@ void strike_weapon_update(strike_weapon *weapon, float dt)
     weapon->cooldown = remaining>0.000001f ? remaining : 0;
     weapon->since_shot += dt;
     weapon->since_equip += dt;
-    if (weapon->since_shot > 0.35f + weapon->def.interval) weapon->spray_index = 0;
+    if (weapon->since_shot >= weapon->def.recovery + weapon->def.interval){
+        weapon->spray_index=0;
+        weapon->bloom=0;
+    }
     if (weapon->reloading) {
         weapon->reload_timer -= dt;
         if (weapon->reload_timer <= 0.0f) {
@@ -462,10 +468,18 @@ void strike_weapon_update(strike_weapon *weapon, float dt)
     }
 }
 
-bool strike_weapon_fire(strike_weapon *weapon)
+float strike_weapon_bloom(const strike_weapon *w)
+{
+    /* Запас в 40 мс покрывает дискретность кадров непрерывного огня. */
+    float u=clamp_float((w->since_shot-w->def.interval-.04f)/fmaxf(.01f,w->def.recovery-.04f),0,1);
+    return w->bloom*(1-u*u*(3-2*u));
+}
+
+bool strike_weapon_prepare(strike_weapon *weapon)
 {
     size_t index;
     if (weapon == NULL || weapon->cooldown > 0.0f || weapon->reloading || weapon->mag <= 0) return false;
+    weapon->bloom=strike_weapon_bloom(weapon);
     if (!weapon->def.melee) --weapon->mag;
     else ++weapon->swings;
     weapon->cooldown = weapon->def.interval - weapon->cadence_credit;
@@ -491,7 +505,19 @@ bool strike_weapon_fire(strike_weapon *weapon)
     } else {
         weapon->last_recoil = (strike_vec2){0.0f, 0.0f};
     }
+    return true;
+}
+
+void strike_weapon_commit(strike_weapon *weapon)
+{
     ++weapon->spray_index;
+    weapon->bloom=fminf(weapon->def.max_spray,weapon->bloom+weapon->def.spray_inc);
+}
+
+bool strike_weapon_fire(strike_weapon *weapon)
+{
+    if(!strike_weapon_prepare(weapon))return false;
+    strike_weapon_commit(weapon);
     return true;
 }
 
@@ -542,7 +568,6 @@ void strike_weapon_equip(strike_weapon *weapon)
     /* Смена оружия не сокращает цикл затвора. */
     if (weapon->def.zoom_fov<=0 || weapon->cooldown<0.35f)
         weapon->cooldown = weapon->def.melee ? 0.25f : 0.35f;
-    weapon->spray_index = 0;
     weapon->since_equip = 0.0f;
     weapon->inspect_timer = -1.0f;
     weapon->trick_spin_timer = -1.0f;
@@ -557,6 +582,7 @@ void strike_weapon_refill(strike_weapon *weapon)
     weapon->cadence_credit=0;
     weapon->cooldown = 0.0f;
     weapon->spray_index = 0;
+    weapon->bloom=0;
     weapon->since_shot = 10.0f;
     weapon->since_equip = 10.0f;
     weapon->inspect_timer = -1.0f;
@@ -602,4 +628,75 @@ bool strike_weapon_inspecting(const strike_weapon *weapon)
 bool strike_weapon_trick_spinning(const strike_weapon *weapon)
 {
     return weapon != NULL && weapon->trick_spin_timer >= 0.0f;
+}
+
+/* Равномерная интерполяция опорных точек по длине магазина. */
+static bool axis(const char *s,float values[],size_t count)
+{
+    float knots[STRIKE_WEAPON_PATTERN_MAX];
+    size_t n=0;
+    while(s && *s && n<STRIKE_WEAPON_PATTERN_MAX){
+        char *end;
+        float v=strtof(s,&end);
+        if(s==end || !isfinite(v) || fabsf(v)>30)return false;
+        knots[n++]=v;
+        s=end;
+    }
+    if(!n || *s)return false;
+    for(size_t i=0;i<count;i++){
+        float f=count>1?(float)i*(float)(n-1)/(float)(count-1):0;
+        size_t j=(size_t)f;
+        values[i]=j+1<n?knots[j]+(knots[j+1]-knots[j])*(f-(float)j):knots[n-1];
+    }
+    return true;
+}
+
+void strike_weapon_profiles(strike_weapon_catalog *catalog,const char *path)
+{
+    static const char defaults[]=
+#include "gunplay.inc"
+    ;
+    char *text=NULL;
+    if(path && !read_file(path,&text))return;
+    weapon_section *profiles=calloc(STRIKE_WEAPON_MAX_DEFS,sizeof *profiles);
+    if(!profiles){free(text);return;}
+    size_t count=parse_sections(text?text:defaults,profiles,STRIKE_WEAPON_MAX_DEFS);
+    for(size_t i=0;i<catalog->count;i++){
+        strike_weapon_def *d=&catalog->items[i];
+        const weapon_section *s=find_section(profiles,count,d->id);
+        if(!s || d->melee)continue;
+#define TUNE(field,key,lo,hi) d->field=clamp_float(section_float(s,key,d->field),lo,hi)
+        TUNE(recovery,"recovery",.06f,3);
+        TUNE(return_rate,"return_rate",.5f,15);
+        TUNE(kick_scale,"visual",0,2);
+        TUNE(air_spread,"air",0,20);
+        TUNE(landing_spread,"landing",0,10);
+        TUNE(armor_pen,"armor_pen",0,1);
+        TUNE(pen_power,"pen_power",0,10);
+        TUNE(range_mod,"range_mod",.01f,1);
+        TUNE(damage,"damage",1,500);
+        TUNE(hip_spread,"hip_spread",0,20);
+        TUNE(interval,"interval",.02f,5);
+        TUNE(max_speed,"max_speed",1,500);
+        TUNE(max_speed_scoped,"max_speed_scoped",0,500);
+        TUNE(head_mul,"head",0,10);
+        TUNE(chest_mul,"chest",0,5);
+        TUNE(stomach_mul,"stomach",0,5);
+        TUNE(arm_mul,"arms",0,5);
+        TUNE(leg_mul,"legs",0,5);
+        TUNE(base_spread,"spread",0,20);
+        TUNE(move_spread,"move_spread",0,20);
+        TUNE(spray_inc,"spray_inc",0,5);
+        TUNE(max_spray,"max_spray",0,20);
+#undef TUNE
+        float x[STRIKE_WEAPON_PATTERN_MAX],y[STRIKE_WEAPON_PATTERN_MAX];
+        size_t len=(size_t)d->mag_size;
+        if(len>STRIKE_WEAPON_PATTERN_MAX)len=STRIKE_WEAPON_PATTERN_MAX;
+        if(axis(section_get(s,"pitch",NULL),x,len) && axis(section_get(s,"yaw",NULL),y,len)){
+            d->pattern_count=len;
+            for(size_t j=0;j<len;j++)d->pattern[j]=(strike_vec2){x[j],y[j]};
+        }
+    }
+    free(profiles);
+    free(text);
 }

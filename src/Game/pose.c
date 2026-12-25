@@ -24,7 +24,7 @@ strike_pose strike_pose_sample(const strike_weapon *w,bool ct,float time,
     float sway=(ct?.68f:1)*stride;
     float slash=w->def.melee?hold(w->since_shot,0,.11f,.14f,.38f):0;
     float lift=e*e*(3-2*e);
-    float power=w->def.sound==2?1.7f:1;
+    float power=(w->def.sound==2?1.7f:1)*w->def.kick_scale;
     p.x=13+sinf(phase)*sway-7*inspect-3*reload-23*slash+e*(ct?3:12);
     p.y=-13+.33f*sinf(time*1.9f)+.52f*cosf(2*phase)*sway-23*lift
         +4*inspect+3*reload+2*slash-.22f*fall;

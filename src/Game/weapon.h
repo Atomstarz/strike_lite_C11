@@ -29,6 +29,8 @@ typedef struct strike_weapon_def {
     char texture[STRIKE_WEAPON_PATH_CAP];
 
     float damage, head_mul, interval;
+    float chest_mul, stomach_mul, arm_mul, leg_mul;
+    float recovery, return_rate, kick_scale, air_spread, landing_spread;
     int mag_size, reserve;
     float reload_time;
     bool automatic;
@@ -69,6 +71,7 @@ typedef struct strike_weapon {
     bool reloading, empty_reload;
     unsigned inspections, swings;
     int spray_index;
+    float bloom;
     strike_vec2 last_recoil;
     strike_rng rng;
 } strike_weapon;
@@ -83,6 +86,10 @@ mv_weapon_speed strike_weapon_movement_speed(const strike_weapon_def *definition
 void strike_weapon_init(strike_weapon *weapon, const strike_weapon_def *definition, uint64_t rng_seed);
 void strike_weapon_seed(strike_weapon *weapon, uint64_t rng_seed);
 void strike_weapon_update(strike_weapon *weapon, float dt);
+void strike_weapon_profiles(strike_weapon_catalog *catalog,const char *path);
+float strike_weapon_bloom(const strike_weapon *w);
+bool strike_weapon_prepare(strike_weapon *weapon);
+void strike_weapon_commit(strike_weapon *weapon);
 bool strike_weapon_fire(strike_weapon *weapon);
 bool strike_weapon_start_reload(strike_weapon *weapon);
 void strike_weapon_cancel_reload(strike_weapon *weapon);

@@ -120,6 +120,9 @@ int strike_match_runtime_alive_count(const strike_match_runtime *runtime,
                                      strike_team team);
 void strike_match_runtime_add_money(strike_match_runtime *runtime,
                                     int actor_id, int amount);
+float strike_hit_damage(const strike_weapon_def *weapon,strike_hitgroup group,float distance);
+bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,float damage,
+                                    int attacker_id,mv_vec3 from,float penetration,strike_hitgroup group);
 bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
                                        int victim_id, float damage,
                                        int attacker_id, mv_vec3 from,
