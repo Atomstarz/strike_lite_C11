@@ -347,7 +347,7 @@ static void console_draw(const training_console *c,const strike_game_loop *g,Fon
         "Тренировка    /    Enter - выполнить    /    Esc - продолжить",
         "recoil 0..2     spread 0..2     move 0..3     punch 0..1",
         "stats 0/1     skill 0.5..2     fps_max 0 или 30..1000",
-        "help - значения     reset - сброс стрельбы     Вверх - повтор",
+        "help - значения    motion - движение    reset - сброс    Вверх - повтор",
         c->message,TextFormat("> %s_",c->line)
     };
     int width=GetScreenWidth()-44;

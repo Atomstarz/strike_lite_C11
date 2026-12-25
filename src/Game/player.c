@@ -97,6 +97,8 @@ void strike_player_reset(strike_player *player, mv_vec3 spawn_position)
     player->vel = mv_vec3_make(0.0f, 0.0f, 0.0f);
     player->yaw = 0.0f;
     player->pitch = 0.0f;
+    player->slow=player->acceleration=player->takeoff_y=player->jump_height=0;
+    player->tracking_jump=false;
     player->landing=0; player->recoil_return=2.5f;
     player->punch_pitch = 0.0f;
     player->punch_yaw = 0.0f;
@@ -351,10 +353,38 @@ mv_events strike_player_tick(strike_player *player, const mv_input_state *input,
     }
     player->movement_state.yaw = player->yaw;
     speed = player_weapon_speed(player);
+    const float dt=strike_player_tick_dt(player);
+    const mv_vec3 before=player->movement_state.vel;
+    const float start_y=player->pos.y;
+    /* Замедление влияет только на движение. Порог точности считается
+       по обычной скорости оружия, вертикальный импульс сохраняется. */
+    if(player->slow>0 && player->on_ground && !filtered.climbing){
+        speed.max_speed*=1-player->slow;
+        speed.max_speed_scoped*=1-player->slow;
+        float cap=mv_system_get_max_speed(&player->movement,&speed,player->scoped,
+                                         player->crouching,filtered.walk_held);
+        float current=mv_speed2d(before);
+        if(current>cap && current>0){
+            player->movement_state.vel.x*=cap/current;
+            player->movement_state.vel.z*=cap/current;
+        }
+    }
+    player->slow=max_float(0,player->slow-2*dt);
     events = mv_system_tick(&player->movement, &player->movement_state, &filtered,
                             &speed, player->scoped, world, jump_subtick_fraction);
     player->pos = mv_vec3_scale(player->movement_state.pos, 1.0f / STRIKE_PLAYER_UNITS_PER_METER);
     player->vel = mv_vec3_scale(player->movement_state.vel, 1.0f / STRIKE_PLAYER_UNITS_PER_METER);
+    player->acceleration=mv_speed2d(mv_vec3_sub(player->movement_state.vel,before))/
+                         (STRIKE_PLAYER_UNITS_PER_METER*dt);
+    if(events.jumped){
+        player->tracking_jump=true;
+        player->takeoff_y=start_y;
+        player->jump_height=0;
+    }
+    if(player->tracking_jump){
+        player->jump_height=max_float(player->jump_height,player->pos.y-player->takeoff_y);
+        if(events.landed || filtered.climbing)player->tracking_jump=false;
+    }
     player->on_ground = player->movement_state.on_ground;
     player->crouching = player->movement_state.ducked;
     float target=player->crouching ? 1-player->movement_state.rise_fraction : 0;

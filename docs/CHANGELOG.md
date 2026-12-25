@@ -51,3 +51,9 @@
 - `tests/game_loop_test.c`
 - `tests/player_test.c`
 - `tests/weapon_test.c`
+
+## [PARTIAL] Начало 0.3 Movement Precision
+
+- [DONE] В свободной игре команда motion выводит восемь измерений. Последний контрстрейф хранится отдельно от обычного торможения.
+- [IMPLEMENTED] Добавлено кратковременное замедление от реального урона у игрока и ботов вне сетевой дуэли. Для настройки баланса нужно оценить эффект в живом матче.
+- [DONE] Изменены app/main_raylib.c, src/Game/console.c, src/Game/enemy.c, src/Game/enemy.h, src/Game/game_loop.c, src/Game/game_loop.h, src/Game/match_runtime.c, src/Game/player.c, src/Game/player.h, tests/console_test.c, tests/game_loop_test.c, docs/CONSOLE_RU.md, docs/ARCHITECTURE.md, docs/CHANGELOG.md, docs/ROADMAP.md, docs/TEST_REPORT.md и docs/KNOWN_ISSUES.md. Новых файлов в этом модуле нет.

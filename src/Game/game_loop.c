@@ -276,7 +276,7 @@ static void measure_stop(strike_game_loop *game,const mv_input_state *in,
     strike_player *p=&game->runtime.player;
     strike_range_feedback *f=&game->practice;
     const strike_weapon *w=strike_player_weapon_const(p);
-    if(f->wall || !grounded || !p->on_ground || !w || w->def.melee){
+    if(p->slow>0 || f->wall || !grounded || !p->on_ground || !w || w->def.melee){
         f->braking_ticks=0;
         return;
     }
@@ -298,6 +298,7 @@ static void measure_stop(strike_game_loop *game,const mv_input_state *in,
     if(mv_system_is_accurate(&p->movement,&p->movement_state,&spec,p->scoped)){
         f->last_stop_ms=1000.f*(float)f->braking_ticks*strike_player_tick_dt(p);
         f->last_counter=f->counter;
+        if(f->counter)f->last_counter_ms=f->last_stop_ms;
         f->braking_ticks=0;
     }
 }
@@ -463,8 +464,7 @@ static void simulate(strike_game_loop *game,float dt,strike_input_frame input_co
         mv_vec3 before=player->movement_state.vel;
         bool grounded=player->on_ground;
         (void)strike_player_tick(player, &move_input, &world, -1.0f);
-        if(game->runtime.level.map_id==STRIKE_MAP_RANGE || game->runtime.level.map_id==STRIKE_MAP_BOXES)
-            measure_stop(game,&move_input,before,grounded);
+        measure_stop(game,&move_input,before,grounded);
         game->jump_latch = false;
         game->fixed_accumulator -= strike_player_tick_dt(player);
         ++fixed_steps;

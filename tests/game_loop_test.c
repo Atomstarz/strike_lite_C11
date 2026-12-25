@@ -266,6 +266,7 @@ static void test_stops(strike_input_backend b)
             f.down['A']=counter!=0;
             for(int i=0;i<fps[k] && !g.practice.last_stop_ms;i++)strike_game_loop_update(&g,dt);
             assert(g.practice.last_stop_ms>0 && g.practice.last_counter==(counter!=0));
+            assert(g.practice.last_counter_ms==(counter?g.practice.last_stop_ms:0));
             if(!k)reference[counter]=g.practice.last_stop_ms;
             assert(reference[counter]==g.practice.last_stop_ms);
             f.down['A']=false;
@@ -281,6 +282,41 @@ static void test_stops(strike_input_backend b)
     assert(reference[1]<reference[0]);
     printf("АК, 30–360 FPS, отпускание %.3f мс, контрстрейф %.3f мс\n",
            (double)reference[0],(double)reference[1]);
+}
+
+static void test_jump_and_tagging(strike_input_backend b)
+{
+    const int fps[]={30,60,120,144,240,360};
+    float height=0;
+    for(size_t i=0;i<sizeof fps/sizeof *fps;i++){
+        fake_input f={0};
+        b.context=&f;
+        strike_settings s;
+        strike_settings_default(&s);
+        s.map=STRIKE_MAP_RANGE;
+        strike_game_loop g;
+        assert(strike_game_loop_init(&g,&s,NULL,NULL,&b,42,NULL,NULL));
+        assert(strike_game_loop_start_match(&g));
+        strike_player *p=&g.runtime.player;
+        for(int j=0;j<fps[i];j++)strike_game_loop_update(&g,1.f/(float)fps[i]);
+        for(int j=0;j<fps[i];j++){
+            f.pressed[s.keys[STRIKE_ACT_JUMP]]=j==0;
+            strike_game_loop_update(&g,1.f/(float)fps[i]);
+        }
+        if(!i)height=p->jump_height;
+        assert(p->on_ground && height>1 && p->jump_height==height && !p->tracking_jump);
+        f.down['D']=true;
+        for(int j=0;j<48;j++)strike_game_loop_update(&g,1.f/64);
+        float normal=strike_player_speed2d(p);
+        assert(fabsf(normal-6)<.0001f);
+        strike_match_runtime_apply_damage(&g.runtime,0,45,1,p->pos,1);
+        strike_game_loop_update(&g,1.f/64);
+        assert(fabsf(strike_player_speed2d(p)-normal*.6f)<.0001f && p->acceleration>0);
+        for(int j=0;j<48;j++)strike_game_loop_update(&g,1.f/64);
+        assert(!p->slow && fabsf(strike_player_speed2d(p)-normal)<.001f);
+        strike_game_loop_destroy(&g);
+    }
+    printf("Высота прыжка при 30–360 FPS %.4f м, замедление и восстановление проверены\n",height);
 }
 
 int main(void)
@@ -377,6 +413,7 @@ int main(void)
     test_scope_cycle(backend);
     test_range_cadence(backend);
     test_stops(backend);
+    test_jump_and_tagging(backend);
     test_rebound_movement(backend);
     /* Сохранённая раскладка должна работать и при новом запуске. */
     memset(&fake,0,sizeof fake);

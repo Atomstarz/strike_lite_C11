@@ -72,7 +72,7 @@ typedef struct strike_enemy {
     float yaw;
     float hp;
     strike_enemy_state state;
-    float hit_flash;
+    float hit_flash, slow;
     float dead_time;
     float flash;
 

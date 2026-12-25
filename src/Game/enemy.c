@@ -113,6 +113,7 @@ void strike_enemy_respawn(strike_enemy *enemy, mv_vec3 position, float yaw)
     enemy->look_yaw = yaw;
     enemy->hp = 100.0f;
     enemy->state = STRIKE_ENEMY_IDLE;
+    enemy->slow = 0;
     enemy->hit_flash = 0.0f;
     enemy->dead_time = 0.0f;
     enemy->flash = 0.0f;
@@ -355,6 +356,9 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
     }
 
     before = enemy->pos;
+    want_x*=1-enemy->slow;
+    want_z*=1-enemy->slow;
+    enemy->slow=max_float(0,enemy->slow-2*dt);
     enemy->vel.x = want_x;
     enemy->vel.z = want_z;
     enemy->vel.y -= 20.0f * dt;

@@ -32,6 +32,8 @@ typedef struct strike_player {
     float pending_pitch, pending_yaw; /* Радианы, ещё не переданные камере. */
     float recoil_scale, base_scale, move_scale, hurt_scale;
     float landing, recoil_return;
+    float slow, acceleration, takeoff_y, jump_height;
+    bool tracking_jump;
     float hp;
     bool on_ground;
     bool crouching;

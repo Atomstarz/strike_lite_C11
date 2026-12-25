@@ -20,6 +20,29 @@ bool strike_command(strike_game_loop *g,const char *line,char *out,size_t cap)
     int n=sscanf(line,"%31s %31s %c",key,arg,&extra);
     if(n<1 || n>2)return reply(out,cap,"Формат команды — имя и одно значение");
     strike_player *p=&g->runtime.player;
+    if(n==1){
+        if(!strcmp(key,"velocity"))
+            snprintf(out,cap,"XZ %.3f m/s    Y %.3f m/s",strike_player_speed2d(p),p->vel.y);
+        else if(!strcmp(key,"acceleration"))
+            snprintf(out,cap,"XZ %.3f m/s^2",p->acceleration);
+        else if(!strcmp(key,"ground_state"))
+            snprintf(out,cap,"%s",p->on_ground?"ground":"air");
+        else if(!strcmp(key,"jump_height"))
+            snprintf(out,cap,"%.3f m",p->jump_height);
+        else if(!strcmp(key,"accuracy"))
+            snprintf(out,cap,"%.3f deg",strike_player_spread_degrees(p));
+        else if(!strcmp(key,"counter_strafe_time")){
+            if(g->practice.last_counter_ms>0)snprintf(out,cap,"%.3f ms",g->practice.last_counter_ms);
+            else snprintf(out,cap,"Сначала выполните контрстрейф");
+        }else if(!strcmp(key,"landing_penalty")){
+            const strike_weapon *w=strike_player_weapon_const(p);
+            snprintf(out,cap,"%.3f deg",w && !w->def.melee?p->landing*w->def.landing_spread:0);
+        }else if(!strcmp(key,"simulation_tick"))
+            snprintf(out,cap,"%lu   %.2f Hz",g->simulation_ticks,1.0/strike_player_tick_dt(p));
+        else if(!strcmp(key,"motion"))
+            snprintf(out,cap,"velocity acceleration ground_state jump_height accuracy counter_strafe_time landing_penalty simulation_tick");
+        if(*out)return true;
+    }
     if(n==1 && !strcmp(key,"reset")){
         p->base_scale=p->move_scale=p->recoil_scale=1;
         p->hurt_scale=.15f;

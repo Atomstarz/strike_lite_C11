@@ -20,6 +20,13 @@ static void exercise(int map)
     assert(strike_game_loop_try_buy(&g,0));
     strike_game_loop_set_buy_open(&g,false);
     strike_player *p=&g.runtime.player;
+    const char *names[]={"motion","velocity","acceleration","ground_state",
+        "jump_height","accuracy","counter_strafe_time","landing_penalty","simulation_tick"};
+    for(size_t i=0;i<sizeof names/sizeof *names;i++){
+        assert(strike_command(&g,names[i],out,sizeof out) && *out);
+    }
+    assert(strstr(out,"64.00 Hz"));
+    assert(!strike_command(&g,"jump_height 3",out,sizeof out));
     assert(strike_command(&g,"help",out,sizeof out) && strstr(out,"recoil"));
     assert(!strike_command(&g,"recoil nan",out,sizeof out));
     assert(!strike_command(&g,"move 1 2",out,sizeof out));
@@ -46,9 +53,13 @@ static void exercise(int map)
     assert(strike_command(&g,"reset",out,sizeof out) && p->recoil_scale==1 && p->base_scale==1);
     float pitch=p->punch_pitch;
     strike_match_runtime_apply_damage(&g.runtime,0,0,1,p->pos,1);
-    assert(p->punch_pitch==pitch);
+    assert(p->punch_pitch==pitch && p->slow==0);
     strike_match_runtime_apply_damage(&g.runtime,0,15,1,p->pos,1);
-    assert(p->punch_pitch>pitch);
+    assert(p->punch_pitch>pitch && fabsf(p->slow-.15f)<.00001f);
+    strike_match_runtime_apply_damage(&g.runtime,0,1,1,p->pos,1);
+    assert(fabsf(p->slow-.15f)<.00001f);
+    for(int i=0;i<16;i++)strike_game_loop_update(&g,1.f/64);
+    assert(p->slow==0);
     g.runtime.duel=true;
     assert(!strike_command(&g,"recoil 0",out,sizeof out) && p->recoil_scale==1);
     strike_game_loop_destroy(&g);

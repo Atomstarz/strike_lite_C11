@@ -617,6 +617,12 @@ static float absorb(float *armor,bool helmet,strike_hitgroup group,float damage,
     return damage-used;
 }
 
+/* Потеря до 40% предельной скорости с восстановлением за 0,2 с, повторный удар не складывает штрафы. */
+static float hit_slow(float current,float hp_loss)
+{
+    return fmaxf(current,fminf(.4f,.01f*hp_loss));
+}
+
 bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,float damage,
                                     int attacker_id,mv_vec3 from,float armor_penetration,
                                     strike_hitgroup group)
@@ -632,6 +638,7 @@ bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,
         applied=absorb(&runtime->player.armor,runtime->player.helmet,group,damage,armor_penetration);
         strike_player_take_damage(&runtime->player, applied);
         if (!runtime->duel && applied>0 && strike_player_alive(&runtime->player)) {
+            runtime->player.slow=hit_slow(runtime->player.slow,applied);
             float angle=runtime->player.hurt_scale*fminf(1,applied/30.0f);
             strike_player_add_punch(&runtime->player,(strike_vec2){angle,0});
         }
@@ -650,6 +657,7 @@ bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,
         if (victim == NULL || !strike_enemy_alive(victim)) return false;
         damage=absorb(&victim->armor,victim->helmet,group,damage,armor_penetration);
         killed = strike_enemy_take_damage(victim, damage, from);
+        if(!runtime->duel && !killed && damage>0)victim->slow=hit_slow(victim->slow,damage);
         if (killed) runtime_on_kill(runtime, attacker_id, victim_id, victim->pos);
         return killed;
     }
