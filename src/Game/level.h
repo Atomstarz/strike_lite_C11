@@ -14,7 +14,7 @@ extern "C" {
 
 #define STRIKE_LEVEL_HALF_SIZE 32.0f
 #define STRIKE_LEVEL_STEP_HEIGHT 0.45f
-#define STRIKE_LEVEL_MAP_COUNT 9
+#define STRIKE_LEVEL_MAP_COUNT 10
 
 typedef enum strike_material {
     STRIKE_MAT_FLOOR = 0,
@@ -38,6 +38,7 @@ typedef struct strike_level_box {
     strike_aabb box;
     mv_vec3 color; /* RGB in the original 0..255 range. */
     strike_material material;
+    float slope; /* высота на метр вдоль -Z, ноль для обычного блока */
 } strike_level_box;
 
 typedef struct strike_ray_box_hit {
@@ -64,11 +65,16 @@ typedef enum strike_map_id {
     STRIKE_MAP_DEPOT = 1,
     STRIKE_MAP_SILO = 2,
     STRIKE_MAP_OBELISK = 3,
-    STRIKE_MAP_FOUNDRY = 4, STRIKE_MAP_FREIGHT, STRIKE_MAP_BASTION, STRIKE_MAP_RELAY, STRIKE_MAP_RANGE
+    STRIKE_MAP_FOUNDRY = 4, STRIKE_MAP_FREIGHT, STRIKE_MAP_BASTION, STRIKE_MAP_RELAY, STRIKE_MAP_RANGE, STRIKE_MAP_BOXES
 } strike_map_id;
 
+/* Лестница на грани, обращённой к +Z. Нулевая высота отключает её. */
+typedef struct strike_ladder { float x,z,top; } strike_ladder;
+
 typedef struct strike_level {
+    strike_ladder ladder;
     strike_level_box *boxes;
+    strike_ray_box_hit *shot_hits; /* Буфер карты для последовательной трассировки. */
     size_t box_count;
     size_t box_capacity;
     size_t core_index;
@@ -100,6 +106,9 @@ bool strike_level_add_box(strike_level *level, float center_x, float center_z,
 bool strike_level_add_box_y(strike_level *level, float x0, float y0, float z0,
                             float x1, float y1, float z1,
                             strike_material material, mv_vec3 color);
+bool strike_level_add_ramp(strike_level *level,float x0,float x1,float top_z,float foot_z,
+                           float height,strike_material material,mv_vec3 color);
+bool strike_level_snap_down(const strike_level *level,mv_vec3 *pos,float radius);
 bool strike_level_add_stairs(strike_level *level, float x0, float x1,
                              float z_start, float direction_z, int steps,
                              strike_material material, mv_vec3 color);
@@ -109,6 +118,8 @@ bool strike_level_move(strike_level *level, mv_vec3 *position, mv_vec3 *velocity
                        float radius, float height, float dt);
 bool strike_level_raycast(const strike_level *level, mv_vec3 origin, mv_vec3 direction,
                           float max_distance, float *distance_out);
+float strike_wall_retention(strike_material material,float thickness,float power);
+float strike_cover_retention(strike_level *level,mv_vec3 from,mv_vec3 dir,float distance,float power);
 size_t strike_level_ray_boxes(const strike_level *level, mv_vec3 origin, mv_vec3 direction,
                               float max_distance, strike_ray_box_hit *hits, size_t capacity);
 mv_vec3 strike_level_random_open_point(strike_level *level);

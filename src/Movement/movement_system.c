@@ -117,30 +117,63 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
     stand.height = c->stand_height;
     duck.height = c->duck_height;
     ++state->tick;
+    if(input->climbing){
+        state->rise_fraction=state->rise_seconds=0;
+        state->jump_buffer=state->land_ticks=state->ground_ticks=state->air_ticks=0;
+        state->air_lift=state->land_pending=false;
+        mv_vec3 velocity=input->climb_velocity;
+        if(input->jump_pressed){
+            velocity.y=c->jump_impulse;
+            ev.jumped=true;
+            state->jump_cooldown=ticks_from_seconds(c->jump_spam_penalty,dt);
+        }
+        result=world->move_character(world->context,state->pos,velocity,dt,
+                                     state->ducked ? duck : stand,MV_MOVE_NONE);
+        state->pos=result.pos;
+        state->on_ground=result.on_ground;
+        /* При отпускании хвата не переносим скорость подъёма в прыжок. */
+        state->vel=ev.jumped ? result.vel : mv_vec3_make(0,0,0);
+        return ev;
+    }
 
-    /* 1. Crouch handling. */
-    if (state->on_ground) {
-        if (input->crouch_held) state->ducked = true;
-        else if (state->ducked && world->is_free(world->context, state->pos, stand)) state->ducked = false;
-    } else {
-        if (input->crouch_held && !state->ducked) {
-            mv_vec3 lifted = state->pos;
-            lifted.y += c->crouch_jump_lift;
-            state->ducked = true;
-            if (!state->air_lift && world->is_free(world->context, lifted, duck)) {
-                state->pos = lifted;
-                state->air_lift = true;
-            }
-        } else if (!input->crouch_held && state->ducked) {
-            mv_vec3 lowered = state->pos;
-            if (state->air_lift) lowered.y -= c->crouch_jump_lift;
-            if (world->is_free(world->context, lowered, stand)) {
-                state->pos = lowered;
-                state->ducked = false;
-                state->air_lift = false;
+    /* Нагрузка считается в тиках симуляции. Первое короткое приседание свободно. */
+    if(input->crouch_held){
+        if(!state->ducked || state->rise_fraction>0)
+            state->duck_load=minf(1, state->duck_load+.40f);
+        state->duck_seconds=minf(15,state->duck_seconds+dt);
+        state->rise_fraction=state->rise_seconds=0;
+        if(!state->on_ground && !state->ducked && !state->air_lift){
+            mv_vec3 lifted=state->pos;
+            lifted.y+=c->crouch_jump_lift;
+            if(world->is_free(world->context,lifted,duck)){
+                state->pos=lifted;
+                state->air_lift=true;
             }
         }
+        state->ducked=true;
+    }else if(state->ducked){
+        mv_vec3 feet=state->pos;
+        if(state->air_lift)feet.y-=c->crouch_jump_lift;
+        if(world->is_free(world->context,feet,stand)){
+            if(state->rise_seconds==0){
+                float repeated=clampf((state->duck_load-.4f)/.6f,0,1);
+                float sustained=clampf((state->duck_seconds-8)/7,0,1);
+                state->rise_seconds=.32f*maxf(repeated,sustained);
+            }
+            if(state->air_lift){
+                state->pos=feet;
+                state->air_lift=false;
+            }
+            state->rise_fraction+=dt/maxf(dt,state->rise_seconds);
+            if(state->rise_fraction>=1){
+                state->ducked=false;
+                state->rise_fraction=state->rise_seconds=state->duck_seconds=0;
+            }
+        }
+    }else{
+        state->duck_load=maxf(0,state->duck_load-dt*.65f);
     }
+    duck.height+=(stand.height-duck.height)*state->rise_fraction;
 
     /* 2. Tick counters and buffered jump. */
     was_ground = state->on_ground;
@@ -155,7 +188,7 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
     if (state->jump_cooldown > 0) --state->jump_cooldown;
     if (input->jump_pressed || input->jump_throw_pressed) {
         const int buffer_ticks = ticks_from_seconds(c->jump_buffer, dt);
-        state->jump_buffer = buffer_ticks > 1 ? buffer_ticks : 1;
+        state->jump_buffer = 1 + (buffer_ticks > 0 ? buffer_ticks : 0);
     }
     window_ticks = ticks_from_seconds(c->bhop_window, dt);
 
@@ -175,6 +208,13 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
         wish_speed = 0.0f;
     }
 
+    /* Штраф проверяем до прыжка, включая первый тик после окна. */
+    if(was_ground && state->land_pending && state->land_ticks>window_ticks){
+        cap_horizontal(&state->vel,c->land_penalty_fraction*base_max);
+        state->land_pending=false;
+        state->bhop_chain=0;
+        ev.bhop_penalty=true;
+    }
     /* 4. Jump. */
     want_jump = state->jump_buffer > 0 || (c->auto_bunnyhopping && input->jump_held);
     if (was_ground && state->jump_cooldown == 0 && want_jump) {
@@ -205,17 +245,7 @@ mv_events mv_system_tick(const mv_system *system, mv_state *state, const mv_inpu
 
     /* 5. Ground or air acceleration. */
     if (!jumped && was_ground) {
-        if (state->land_pending && state->land_ticks > window_ticks) {
-            cap_horizontal(&state->vel, c->land_penalty_fraction * base_max);
-            state->land_pending = false;
-            state->bhop_chain = 0;
-            ev.bhop_penalty = true;
-        }
-        {
-            const bool bhop_intent = state->land_pending && state->land_ticks <= window_ticks &&
-                                     (input->jump_held || state->jump_buffer > 0);
-            if (!bhop_intent) apply_friction(&state->vel, c, dt);
-        }
+        apply_friction(&state->vel, c, dt);
         accelerate(&state->vel, wish_dir, wish_speed, c->accelerate, c->accel_wishspeed_floor, dt);
         state->vel.y = -c->ground_stick_speed;
     } else {

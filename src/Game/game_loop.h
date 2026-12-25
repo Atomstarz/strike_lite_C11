@@ -7,6 +7,8 @@
 #include "Engine/input.h"
 #include "Engine/audio.h"
 #include "Game/combat.h"
+#include "Game/fall.h"
+#include "Game/rating.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -22,7 +24,20 @@ typedef enum strike_game_loop_state {
     STRIKE_GAME_LOOP_MATCH_OVER
 } strike_game_loop_state;
 
+typedef struct strike_range_feedback {
+    int braking_ticks;
+    float last_stop_ms, last_counter_ms, shot_spread;
+    bool last_counter, counter, has_shot, moving_shot, wall;
+} strike_range_feedback;
+
 typedef struct strike_game_loop {
+    strike_rating rating;
+    struct {
+        bool saved,compact,paid,stats;
+        float recoil,spread,move,punch;
+    } practice_backup;
+    strike_range_feedback practice;
+    sl_fall fallen[STRIKE_MATCH_MAX_BOTS];
     strike_settings settings;
     strike_match_runtime runtime;
     strike_input input;
@@ -36,9 +51,13 @@ typedef struct strike_game_loop {
     bool initialized;
     bool buy_open, wait_release;
     bool quit_requested;
+    bool show_ballistics;
     bool shot_noise;
-    bool jump_latch;
-    float fixed_accumulator;
+    bool jump_latch, ladder_blocked, climbing;
+    double box_time;
+    strike_input_frame pending;
+    float original_rate;
+    double fixed_accumulator; /* секунды, остаток между фиксированными шагами */
     float zoom_t;
     float current_fov;
     float frame_dt;
@@ -53,6 +72,7 @@ bool strike_game_loop_init(strike_game_loop *game,
                            uint64_t random_seed,
                            strike_runtime_event_fn event_callback,
                            void *event_context);
+void strike_leave_ranked(strike_game_loop *game);
 void strike_game_loop_destroy(strike_game_loop *game);
 bool strike_game_loop_start_match(strike_game_loop *game);
 void strike_game_loop_update(strike_game_loop *game, float dt);

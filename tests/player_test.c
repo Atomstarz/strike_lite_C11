@@ -1,3 +1,4 @@
+#include "Game/armory.h"
 #include "Game/player.h"
 #include "Math/geometry.h"
 
@@ -173,6 +174,11 @@ static void test_movement_tick_and_crouch(void)
     for (i = 0; i < 100 && !player.on_ground; ++i)
         (void)strike_player_tick(&player, &input, &world, -1.0f);
     assert(player.on_ground);
+    /* landing_penalty_test */
+    assert(player.landing>0);
+    float after=strike_player_spread_degrees(&player);
+    for(i=0;i<18;i++)(void)strike_player_tick(&player,&input,&world,-1);
+    assert(player.landing==0 && strike_player_spread_degrees(&player)<after);
 }
 
 static void test_dead_player_and_accuracy(void)
@@ -205,11 +211,57 @@ static void test_dead_player_and_accuracy(void)
     assert(fabsf(player.movement_state.vel.z) < 1.0e-5f);
 }
 
+static void test_shot_control(void)
+{
+    strike_player p;
+    strike_weapon_catalog list;
+    mv_config cfg=mv_config_default();
+    strike_weapon_catalog_default(&list);
+    sl_expand(&list);
+    strike_player_init(&p,&cfg);
+    strike_player_set_loadout(&p,&list,77);
+    strike_player_reset(&p,(mv_vec3){0});
+    for(size_t i=0;i<p.weapon_count;i++){
+        p.current=(int)i;
+        const strike_weapon_def *d=&p.weapons[i].def;
+        if(d->melee)continue;
+        p.scoped=d->zoom_fov>0;
+        float speed=p.scoped && d->max_speed_scoped>0 ? d->max_speed_scoped : d->max_speed;
+        p.movement_state.vel.x=0;
+        p.crouching=false;
+        float base=strike_player_spread_degrees(&p);
+        assert(fabsf(base-d->base_spread)<.0001f);
+        p.movement_state.vel.x=speed*.30f;
+        assert(strike_player_spread_degrees(&p)==base);
+        p.movement_state.vel.x=speed*.52f;
+        float walk=strike_player_spread_degrees(&p);
+        p.movement_state.vel.x=speed;
+        float run=strike_player_spread_degrees(&p);
+        assert(base<walk && walk<run);
+        float gain=d->automatic && d->slot==0 ? 1.2f : 1;
+        assert(fabsf(run-base-gain*d->move_spread)<.0001f);
+        p.crouching=true;
+        assert(fabsf(strike_player_spread_degrees(&p)-run)<.0001f);
+        printf("%s: %.3f / %.3f / %.3f градусов\n",d->id,(double)base,(double)walk,(double)run);
+    }
+    const int fps[]={30,60,120,144,240};
+    for(size_t k=0;k<5;k++){
+        strike_player_reset(&p,(mv_vec3){0});
+        strike_player_add_punch(&p,(strike_vec2){1,0});
+        float start=p.punch_pitch;
+        for(int frame=0;frame<fps[k]/2;frame++){
+            strike_player_update_view(&p,(strike_player_view_input){0},1.f/(float)fps[k],1,false);
+            if(!frame)assert(p.punch_pitch>start);
+        }
+        assert(fabsf(p.punch_pitch-expf(-1.25f)*STRIKE_PI/180)<.000001f);
+    }
+}
 int main(void)
 {
     test_loadout_and_reset();
     test_weapon_ownership_switching();
     test_view_and_recoil();
+    test_shot_control();
     test_movement_tick_and_crouch();
     test_dead_player_and_accuracy();
     puts("All player tests passed.");

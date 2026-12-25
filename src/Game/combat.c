@@ -12,7 +12,7 @@
 typedef struct combat_enemy_hit {
     float distance;
     size_t enemy_index;
-    bool head;
+    strike_hitgroup group;
 } combat_enemy_hit;
 
 static float maxf_local(float a, float b) { return a > b ? a : b; }
@@ -91,8 +91,8 @@ static size_t gather_enemy_hits(const strike_match_runtime *runtime, mv_vec3 ori
         combat_enemy_hit item;
         size_t at;
         if (enemy->team == (int)runtime->match.player_team || !strike_enemy_alive(enemy)) continue;
-        if (!strike_enemy_ray_hit(enemy, origin, direction, max_distance,
-                                  &item.distance, &item.head)) continue;
+        if (!strike_trace_body(enemy->pos,enemy->yaw,enemy->crouching,origin,direction,
+                               max_distance,&item.distance,&item.group))continue;
         item.enemy_index = i;
         if (count < capacity) at = count++;
         else {
@@ -177,7 +177,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     stopped_by_world = floor_t < definition.range;
 
     if (runtime->level.box_count > 0u) {
-        box_hits = (strike_ray_box_hit *)malloc(runtime->level.box_count * sizeof(*box_hits));
+        box_hits = runtime->level.shot_hits;
         if (box_hits == NULL) {
             /* Never let an allocation failure turn a shot into a wall-penetrating hit. */
             result.end_position = origin;
@@ -191,7 +191,7 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     for (i = 0; i < box_count; ++i) {
         const strike_ray_box_hit *hit = &box_hits[i];
         const strike_level_box *box = &runtime->level.boxes[hit->box_index];
-        float penetration, thickness, retained;
+        float retained;
         if (enemy_hit_count > 0u && enemy_hits[0].distance < hit->t_in) break;
         if (hit_core_box(runtime, hit->box_index)) {
             const float core_damage = definition.damage * 0.5f * damage_multiplier;
@@ -205,11 +205,8 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
             stopped_by_world = true;
             break;
         }
-        penetration = strike_material_penetration(box->material);
-        thickness = hit->t_out - hit->t_in;
-        retained = penetration > 0.0f ? powf(penetration,
-            thickness / (0.5f * maxf_local(0.1f, definition.pen_power))) : 0.0f;
-        if (runtime->duel || retained * damage_multiplier < 0.12f) {
+        retained=strike_wall_retention(box->material,hit->t_out-hit->t_in,definition.pen_power);
+        if (retained * damage_multiplier < 0.12f) {
             end_t = hit->t_in;
             end_material = box->material;
             stopped_by_world = true;
@@ -220,26 +217,24 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
         add_impact(combat, mv_vec3_add(origin, mv_vec3_scale(direction, hit->t_in)), box->material);
         add_impact(combat, mv_vec3_add(origin, mv_vec3_scale(direction, hit->t_out)), box->material);
     }
-    free(box_hits);
+
 
     final_t = end_t;
     if (enemy_hit_count > 0u && enemy_hits[0].distance < end_t) {
         const combat_enemy_hit *hit = &enemy_hits[0];
         const strike_enemy *enemy = &runtime->enemies[hit->enemy_index];
-        const float range_multiplier = powf(definition.range_mod, hit->distance / 12.5f);
-        const float head_multiplier = hit->head ? definition.head_mul : 1.0f;
-        const float damage = definition.damage * range_multiplier * damage_multiplier * head_multiplier;
+        const float damage=strike_hit_damage(&definition,hit->group,hit->distance)*damage_multiplier;
         result.hit = true;
-        result.headshot = hit->head;
+        result.headshot = hit->group==HIT_HEAD;
         result.wallbang = wallbang;
         result.target_id = enemy->id;
         result.damage = damage;
-        result.killed = strike_match_runtime_apply_damage(runtime, enemy->id, damage, 0,
-                                                            runtime->player.pos, definition.armor_pen);
+        result.killed = strike_match_runtime_apply_hit(runtime, enemy->id, damage, 0,
+                                                            runtime->player.pos, definition.armor_pen,hit->group);
         hit_id = enemy->id;
         final_t = hit->distance;
         ++combat->hits;
-        if (hit->head) ++combat->headshots;
+        if (result.headshot) ++combat->headshots;
         if (result.killed) ++combat->kills;
         add_impact(combat, mv_vec3_add(origin, mv_vec3_scale(direction, hit->distance)), STRIKE_MAT_PLASTER);
     } else if (stopped_by_world) {
@@ -249,7 +244,11 @@ strike_combat_result strike_combat_fire(strike_combat *combat,
     result.end_position = mv_vec3_add(origin, mv_vec3_scale(direction, final_t));
     add_tracer(combat, origin, result.end_position, result.hit,
                result.headshot, result.wallbang, hit_id);
-    strike_player_add_punch(&runtime->player, strike_player_weapon(&runtime->player)->last_recoil);
+    runtime->player.recoil_return=weapon->def.return_rate;
+    strike_vec2 kick=weapon->last_recoil;
+    kick.x*=runtime->player.recoil_scale;
+    kick.y*=runtime->player.recoil_scale;
+    strike_player_add_punch(&runtime->player,kick);
     return result;
 }
 
@@ -262,7 +261,7 @@ strike_combat_result strike_combat_melee(strike_combat *combat,
     float wall_distance;
     float best_distance;
     size_t best_index = SIZE_MAX, i;
-    bool best_head = false;
+    strike_hitgroup best_group=HIT_CHEST;
     memset(&result, 0, sizeof(result));
     if (combat == NULL || runtime == NULL || !runtime->started ||
         runtime->match.phase != STRIKE_MATCH_LIVE || !strike_player_alive(&runtime->player)) return result;
@@ -278,13 +277,14 @@ strike_combat_result strike_combat_melee(strike_combat *combat,
     for (i = 0; i < runtime->enemy_count; ++i) {
         const strike_enemy *enemy = &runtime->enemies[i];
         float distance;
-        bool head;
+        strike_hitgroup group;
         if (enemy->team == (int)runtime->match.player_team || !strike_enemy_alive(enemy)) continue;
-        if (strike_enemy_ray_hit(enemy, origin, direction, best_distance, &distance, &head) &&
+        if (strike_trace_body(enemy->pos,enemy->yaw,enemy->crouching,origin,direction,
+                             best_distance,&distance,&group) &&
             distance < best_distance) {
             best_distance = distance;
             best_index = i;
-            best_head = head;
+            best_group=group;
         }
     }
     result.end_position = mv_vec3_add(origin, mv_vec3_scale(direction, best_distance));
@@ -292,18 +292,18 @@ strike_combat_result strike_combat_melee(strike_combat *combat,
         const strike_enemy *enemy = &runtime->enemies[best_index];
         const mv_vec3 forward = strike_enemy_forward(enemy);
         float backstab_dot;
-        float damage = weapon->def.damage * (best_head ? weapon->def.head_mul : 1.0f);
+        float damage = strike_hit_damage(&weapon->def,best_group,best_distance);
         flat_direction = mv_vec3_normalize(mv_vec3_make(direction.x, 0.0f, direction.z));
         backstab_dot = forward.x * flat_direction.x + forward.z * flat_direction.z;
         if (backstab_dot > 0.5f) damage *= weapon->def.backstab;
         result.hit = true;
-        result.headshot = best_head;
+        result.headshot = best_group==HIT_HEAD;
         result.target_id = enemy->id;
         result.damage = damage;
-        result.killed = strike_match_runtime_apply_damage(runtime, enemy->id, damage, 0,
-                                                            runtime->player.pos, weapon->def.armor_pen);
+        result.killed = strike_match_runtime_apply_hit(runtime, enemy->id, damage, 0,
+                                                            runtime->player.pos, weapon->def.armor_pen,best_group);
         ++combat->hits;
-        if (best_head) ++combat->headshots;
+        if (result.headshot) ++combat->headshots;
         if (result.killed) ++combat->kills;
         add_impact(combat, result.end_position, STRIKE_MAT_PLASTER);
     }

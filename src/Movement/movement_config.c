@@ -56,13 +56,13 @@ mv_config mv_config_default(void) {
     c.jump_impulse = 301.99f;
     c.crouch_jump_lift = 12.0f;
     c.jump_spam_penalty = 0.2f;
-    c.jump_buffer = 0.1f;
+    c.jump_buffer = 0.03125f;
     c.jump_throw_delay = 0.1f;
     c.enable_bunnyhopping = true;
     c.auto_bunnyhopping = false;
     c.bhop_speed_cap = 300.0f;
     c.prevent_bhop_factor = 1.1f;
-    c.bhop_window = 0.1f;
+    c.bhop_window = 0.03125f;
     c.land_penalty_fraction = 0.75f;
     c.accuracy_threshold = 0.34f;
     c.footstep_speed = 135.0f;

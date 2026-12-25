@@ -1,6 +1,18 @@
 #include "Game/economy.h"
 
 #include <stddef.h>
+#include <math.h>
+
+/* Цена ремонта округляется вверх до целого доллара. */
+int strike_gear_cost(const strike_player *p,int item)
+{
+    int repair=(int)ceilf(6.5f*(100-fminf(100,fmaxf(0,p->armor))));
+    int helmet=p->helmet?0:350;
+    if(item==STRIKE_BUY_ARMOR)return repair;
+    if(item==STRIKE_BUY_HELMET)return helmet;
+    if(item==STRIKE_BUY_FULL)return repair+helmet;
+    return 0;
+}
 
 void strike_economy_init(strike_economy *economy, int initial_money)
 {
@@ -68,12 +80,16 @@ strike_buy_result strike_economy_try_buy(strike_economy *economy,
         return STRIKE_BUY_OK;
     }
 
-    if (item == STRIKE_BUY_ARMOR) {
-        if (economy->money < 650) return STRIKE_BUY_NOT_ENOUGH_MONEY;
-        if (player->armor >= 100.0f) return STRIKE_BUY_ALREADY_HAS_ARMOR;
-        if (!strike_economy_spend(economy, 650))
-            return STRIKE_BUY_NOT_ENOUGH_MONEY;
-        player->armor = 100.0f;
+    if (item==STRIKE_BUY_ARMOR || item==STRIKE_BUY_HELMET || item==STRIKE_BUY_FULL) {
+        if(item==STRIKE_BUY_HELMET && player->armor<=0)return STRIKE_BUY_INVALID_ITEM;
+        int cost=strike_gear_cost(player,item);
+        if(!cost){
+            if(item==STRIKE_BUY_ARMOR && economy->money<650)return STRIKE_BUY_NOT_ENOUGH_MONEY;
+            return STRIKE_BUY_ALREADY_HAS_ARMOR;
+        }
+        if(!strike_economy_spend(economy,cost))return STRIKE_BUY_NOT_ENOUGH_MONEY;
+        if(item!=STRIKE_BUY_HELMET)player->armor=100;
+        if(item!=STRIKE_BUY_ARMOR)player->helmet=true;
         return STRIKE_BUY_OK;
     }
 
@@ -115,6 +131,11 @@ unsigned strike_economy_bot_buy(strike_enemy *enemy,
         enemy->money -= 400;
         enemy->kit = true;
         purchases |= STRIKE_BOT_BOUGHT_KIT;
+    }
+    if(enemy->armor>0 && !enemy->helmet && enemy->money>=800){
+        enemy->money-=350;
+        enemy->helmet=true;
+        purchases|=STRIKE_BOT_BOUGHT_HELMET;
     }
     return purchases;
 }

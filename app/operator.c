@@ -7,7 +7,7 @@ static void limb(Vector3 a,Vector3 b,float r,Color color){
 }
 void sl_operator(Vector3 pos,float facing,bool ct,float gait,float breath,bool detail,Color band)
 {
-    Color cloth=ct?(Color){55,77,93,255}:(Color){149,108,74,255};
+    Color cloth=ct?(Color){44,84,119,255}:(Color){184,114,61,255};
     Color rubber={26,32,40,255},vest={47,55,58,255},skin={179,128,96,255};
     rlPushMatrix();
     rlTranslatef(pos.x,pos.y,pos.z);
@@ -27,7 +27,7 @@ void sl_operator(Vector3 pos,float facing,bool ct,float gait,float breath,bool d
     DrawCube(V(0,1.39f,0),.48f,.083f,.37f,band);
     limb(V(0,1.38f,0),V(0,1.56f,0),.114f,rubber);
     DrawSphereEx(V(0,1.603f,0),.165f,6,10,ct?rubber:cloth);
-    DrawCube(V(0,1.62f,-.129f),.232f,.072f,.076f,ct?(Color){90,153,170,255}:skin);
+    DrawCube(V(0,1.62f,-.129f),.232f,.072f,.076f,ct?(Color){93,183,205,255}:skin);
     DrawCube(V(0,1.627f,-.172f),.19f,.028f,.018f,rubber);
     DrawCube(V(0,1.534f,-.123f),.228f,.102f,.112f,rubber);
     if(detail){
@@ -63,4 +63,24 @@ void sl_operator(Vector3 pos,float facing,bool ct,float gait,float breath,bool d
     DrawCube(V(0,-.128f,-.21f),.072f,.18f,.113f,vest);
     limb(V(0,0,-.42f),V(0,0,-.71f),.028f,rubber);
     rlPopMatrix();
+}
+
+void sl_fallen(const sl_fall *body,bool ct,Color band)
+{
+    Vector3 p[SL_JOINTS];
+    for(int i=0;i<SL_JOINTS;i++)p[i]=V(body->p[i].x,body->p[i].y,body->p[i].z);
+    Color cloth=ct?(Color){44,84,119,255}:(Color){184,114,61,255};
+    Color gear={47,55,58,255},boot={26,32,40,255};
+    limb(p[SL_HIP],p[SL_CHEST],.245f,gear);
+    limb(p[SL_LSH],p[SL_RSH],.118f,band);
+    limb(p[SL_CHEST],p[SL_HEAD],.114f,boot);
+    DrawSphereEx(p[SL_HEAD],.184f,6,9,ct?gear:boot);
+    for(int i=0;i<2;i++){
+        limb(p[SL_LHIP+i],p[SL_LKNEE+i],.14f,cloth);
+        limb(p[SL_LKNEE+i],p[SL_LFOOT+i],.108f,cloth);
+        limb(p[SL_LSH+i],p[SL_LEL+i],.115f,cloth);
+        limb(p[SL_LEL+i],p[SL_LHAND+i],.09f,ct?cloth:(Color){179,128,96,255});
+        DrawSphereEx(p[SL_LHAND+i],.085f,4,7,boot);
+        DrawSphereEx(p[SL_LFOOT+i],.117f,5,7,boot);
+    }
 }

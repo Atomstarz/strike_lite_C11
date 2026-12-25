@@ -5,12 +5,10 @@
 
 /* Raylib/GLFW-compatible codes are intentionally used so settings.cfg remains portable. */
 enum {
-    KEY_SPACE_CODE = 32, KEY_0_CODE = 48, KEY_1_CODE = 49, KEY_5_CODE = 53,
-    KEY_A_CODE = 65, KEY_F_CODE = 70, KEY_Q_CODE = 81,
+    KEY_SPACE_CODE = 32, KEY_0_CODE = 48,
+    KEY_A_CODE = 65,
     KEY_Z_CODE = 90, KEY_ESCAPE_CODE = 256
 };
-
-enum { MOUSE_LEFT = 0, MOUSE_RIGHT = 1 };
 
 static bool key_down(const strike_input *input, int key)
 {
@@ -66,6 +64,7 @@ void strike_input_init(strike_input *input, const strike_input_backend *backend,
     if (input == NULL) return;
     memset(input, 0, sizeof(*input));
     if (backend != NULL) input->backend = *backend;
+    input->wheel_cycle = settings && settings->wheel_cycle;
     if (settings != NULL) {
         strike_input_set_bindings(input, settings->keys);
         strike_input_set_toggles(input, settings->toggle_aim, settings->toggle_crouch);
@@ -83,11 +82,11 @@ void strike_input_set_bindings(strike_input *input, const int bindings[STRIKE_AC
 {
     int i;
     if (input == NULL || bindings == NULL) return;
-    input->wheel_bound = false;
+    input->wheel_up_bound = input->wheel_down_bound = false;
     for (i = 0; i < STRIKE_ACTION_COUNT; ++i) {
         input->bindings[i] = bindings[i];
-        if (bindings[i] == STRIKE_MOUSE_WHEEL_UP || bindings[i] == STRIKE_MOUSE_WHEEL_DOWN)
-            input->wheel_bound = true;
+        if (bindings[i] == STRIKE_MOUSE_WHEEL_UP) input->wheel_up_bound = true;
+        if (bindings[i] == STRIKE_MOUSE_WHEEL_DOWN) input->wheel_down_bound = true;
     }
 }
 
@@ -101,7 +100,7 @@ void strike_input_set_toggles(strike_input *input, bool toggle_aim, bool toggle_
 void strike_input_reset_latches(strike_input *input)
 {
     if (input == NULL) return;
-    input->aim_latch = false;
+    input->aim_latch = 0;
     input->crouch_latch = false;
 }
 
@@ -147,6 +146,9 @@ void strike_input_update(strike_input *input)
 
     f->jump = code_down(input, input->bindings[STRIKE_ACT_JUMP]);
     f->jump_pressed = code_pressed(input, input->bindings[STRIKE_ACT_JUMP]);
+    f->buy_pressed = code_pressed(input, input->bindings[STRIKE_ACT_BUY]);
+    f->escape_pressed = key_pressed(input, KEY_ESCAPE_CODE);
+    if (!input->captured) return;
     if (input->toggle_crouch) {
         if (code_pressed(input, input->bindings[STRIKE_ACT_CROUCH]))
             input->crouch_latch = !input->crouch_latch;
@@ -156,25 +158,30 @@ void strike_input_update(strike_input *input)
         input->crouch_latch = false;
     }
     f->use_held = code_down(input, input->bindings[STRIKE_ACT_USE]);
-    f->buy_pressed = code_pressed(input, input->bindings[STRIKE_ACT_BUY]);
     f->quiet = code_down(input, input->bindings[STRIKE_ACT_QUIET]);
-    f->fire_held = input->captured && mouse_down(input, MOUSE_LEFT);
-    f->fire_pressed = input->captured && mouse_pressed(input, MOUSE_LEFT);
+    f->fire_held = code_down(input, input->bindings[STRIKE_ACT_FIRE]);
+    f->fire_pressed = code_pressed(input, input->bindings[STRIKE_ACT_FIRE]);
+    f->drop_pressed=code_pressed(input,input->bindings[STRIKE_ACT_DROP]);
+    f->pickup_pressed=code_pressed(input,input->bindings[STRIKE_ACT_PICKUP]);
     f->reload_pressed = code_pressed(input, input->bindings[STRIKE_ACT_RELOAD]);
-    f->inspect_pressed = input->captured && code_pressed(input, input->bindings[STRIKE_ACT_INSPECT]);
-    for (i = 0; i < 5; ++i) {
-        if (key_pressed(input, KEY_1_CODE + i)) f->weapon_slot = i + 1;
+    f->inspect_pressed = code_pressed(input, input->bindings[STRIKE_ACT_INSPECT]);
+    for (i = 0; i < 3; ++i) {
+        if (code_pressed(input, input->bindings[STRIKE_ACT_PRIMARY+i])) f->weapon_slot = i + 1;
     }
     if (input->toggle_aim) {
-        if (input->captured && mouse_pressed(input, MOUSE_RIGHT)) input->aim_latch = !input->aim_latch;
-        f->aim_held = input->aim_latch && input->captured;
+        if (code_pressed(input, input->bindings[STRIKE_ACT_AIM])) {
+            if (!input->aim_latch) input->aim_latch=1;
+            else if (input->aim_latch==1 && input->allow_second_zoom) input->aim_latch=2;
+            else input->aim_latch=0;
+        }
+        f->aim_held = input->aim_latch!=0;
     } else {
-        f->aim_held = input->captured && mouse_down(input, MOUSE_RIGHT);
-        input->aim_latch = false;
+        f->aim_held = code_down(input, input->bindings[STRIKE_ACT_AIM]);
+        input->aim_latch = 0;
     }
-    f->next_weapon = key_pressed(input, KEY_Q_CODE) ||
-        (input->captured && !input->wheel_bound && wheel(input) != 0.0f);
-    f->escape_pressed = key_pressed(input, KEY_ESCAPE_CODE);
+    float scroll = input->wheel_cycle ? wheel(input) : 0;
+    f->next_weapon = code_pressed(input, input->bindings[STRIKE_ACT_NEXT]) ||
+        (scroll > 0 && !input->wheel_up_bound) || (scroll < 0 && !input->wheel_down_bound);
 }
 
 const strike_input_frame *strike_input_get_frame(const strike_input *input)
@@ -197,6 +204,11 @@ const char *strike_input_key_name(int key, char *buffer, unsigned long buffer_si
     }
     for (i = 0; i < sizeof(codes) / sizeof(codes[0]); ++i) {
         if (key == codes[i]) { (void)snprintf(buffer, (size_t)buffer_size, "%s", names[i]); return buffer; }
+    }
+    if (key >= 262 && key <= 265) {
+        static const char *const arrows[] = {"Right","Left","Down","Up"};
+        snprintf(buffer,buffer_size,"%s",arrows[key-262]);
+        return buffer;
     }
     if (key >= KEY_A_CODE && key <= KEY_Z_CODE) {
         (void)snprintf(buffer, (size_t)buffer_size, "%c", (char)key);

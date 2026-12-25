@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "Math/rng.h"
+#include "Math/geometry.h"
 #include "Movement/move_math.h"
 
 #ifdef __cplusplus
@@ -14,13 +15,22 @@ extern "C" {
 
 #define STRIKE_ENEMY_PATH_MAX 256
 
+typedef enum strike_hitgroup {
+    HIT_CHEST, HIT_HEAD, HIT_STOMACH, HIT_ARM_L, HIT_ARM_R,
+    HIT_LEG_L, HIT_LEG_R, HIT_ZONE_COUNT
+} strike_hitgroup;
+
+strike_aabb strike_zone_box(strike_hitgroup group, bool duck);
+bool strike_trace_body(mv_vec3 feet, float yaw, bool duck, mv_vec3 origin,
+                       mv_vec3 dir, float limit, float *distance, strike_hitgroup *zone);
+
 /* Potential opponent supplied by the game/match layer. id=0 is normally the player. */
 typedef struct strike_target_info {
     int id;
     mv_vec3 pos;
     mv_vec3 eye;
     bool crouching;
-    float noise;
+    float noise, yaw;
 } strike_target_info;
 
 typedef struct strike_enemy_event {
@@ -30,6 +40,8 @@ typedef struct strike_enemy_event {
     mv_vec3 from;
     mv_vec3 to;
     int target_id;
+    strike_hitgroup group;
+    float target_distance; /* До цели за возможной преградой. */
 } strike_enemy_event;
 
 typedef enum strike_enemy_state {
@@ -60,13 +72,14 @@ typedef struct strike_enemy {
     float yaw;
     float hp;
     strike_enemy_state state;
-    float hit_flash;
+    float hit_flash, slow;
     float dead_time;
     float flash;
 
     int team;
     int id;
     float armor;
+    bool helmet, crouching;
     int money;
     bool rifle;
     bool kit;

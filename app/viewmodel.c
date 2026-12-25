@@ -325,7 +325,7 @@ static void gun(const strike_weapon *w,strike_pose p,bool ct,Color skin,Color tr
     }
 }
 
-void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect)
+static void render_hand(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect,bool simple)
 {
     Color skin=ct?(Color){25,104,144,10}:(Color){187,44,31,11};
     Color trim=ct?(Color){64,205,225,255}:(Color){248,142,38,255};
@@ -345,12 +345,20 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
     BeginShaderMode(shader);
     rlPushMatrix();
     apply_pose(p);
-    if(w->def.melee) {
+    if(simple){
+        float end=w->def.melee ? -20 : muzzle_end(w);
+        float len=w->def.slot==0 ? 28 : 10;
+        block(0,0,-len*.5f,5,6,len,black);
+        block(0,-5,-4,4,8,5,steel);
+        block(0,.6f,(end-len)*.5f,2,2,-end-len,silver);
+        if(w->def.slot==0)block(0,-6,-16,4,10,7,steel);
+        if(p.flash>0 && !w->def.melee)block(0,.6f,end,3,3,4,WHITE);
+    }else if(w->def.melee) {
         skin.a=255;
         blade(w->def.id,p.spin,skin,trim);
     }
     else gun(w,p,ct,skin,trim);
-    if(!showroom)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
+    if(!showroom && !simple)glove(V(1,w->def.melee?0:-7,1),false,ct,trim);
     rlPopMatrix();
     EndShaderMode();
     rlDrawRenderBatchActive();
@@ -358,4 +366,37 @@ void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct
     rlDisableDepthTest();
     rlSetMatrixProjection(proj);
     rlSetMatrixModelview(view);
+}
+
+/* Та же геометрия, что в руках, в сантиметрах. Не меняем проекцию
+   и буфер глубины мира. Вдали предметы не требуют мелких деталей. */
+void sl_ground_gun(const strike_weapon_def *def,Vector3 pos,float yaw,bool selected)
+{
+    strike_weapon w={.def=*def,.since_shot=10,.since_equip=10};
+    sl_style saved=finish;
+    bool preview=showroom;
+    finish=(sl_style){0};
+    showroom=true;
+    rlPushMatrix();
+    rlTranslatef(pos.x,pos.y,pos.z);
+    rlRotatef(90-yaw*RAD2DEG,0,1,0);
+    rlRotatef(90,0,0,1);
+    rlScalef(.01f,.01f,.01f);
+    rlTranslatef(0,0,def->slot==1?7:21);
+    Color body=def->team==1?(Color){153,82,45,255}:(Color){72,100,122,255};
+    gun(&w,(strike_pose){0},false,body,selected?GOLD:silver);
+    rlPopMatrix();
+    finish=saved;
+    showroom=preview;
+}
+
+
+void strike_viewmodel(Shader shader,const strike_weapon *w,strike_pose p,bool ct,float aspect)
+{
+    render_hand(shader,w,p,ct,aspect,false);
+}
+
+void sl_box_weapon(Shader shader,const strike_weapon *w,strike_pose p,float aspect)
+{
+    render_hand(shader,w,p,false,aspect,true);
 }

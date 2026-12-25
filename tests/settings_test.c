@@ -11,7 +11,7 @@ static void test_defaults(void)
     strike_settings s;
     strike_settings_default(&s);
     assert(s.sensitivity == 2.0f);
-    assert(s.zoom_sens == 1.0f);
+    assert(s.zoom_sens == 1.0f && s.toggle_aim);
     assert(s.res_w == 1280 && s.res_h == 720);
     assert(s.fov == 75.0f && s.max_fps == 144);
     assert(s.volume > 0.59f && s.volume < 0.61f);
@@ -28,6 +28,7 @@ static void test_round_trip(void)
     strike_settings saved, loaded;
     strike_settings_default(&saved);
     saved.sensitivity = 4.25f;
+    saved.toggle_aim=false;
     saved.zoom_sens = 1.4f;
     saved.invert_y = true;
     saved.res_w = 1920;
@@ -40,6 +41,9 @@ static void test_round_trip(void)
     saved.difficulty = 2;
     saved.enemy_bots = 3;
     saved.rule_core_hp = 1337;
+    saved.wheel_cycle=false;
+    saved.keys[STRIKE_ACT_FIRE]='X';
+    saved.keys[STRIKE_ACT_NEXT]=STRIKE_MOUSE_WHEEL_DOWN;
     saved.keys[STRIKE_ACT_FORWARD] = 265;
     (void)snprintf(saved.mp_addr, sizeof(saved.mp_addr), "%s", "10.20.30.40:27015");
     saved.mp_port = 28015;
@@ -47,6 +51,7 @@ static void test_round_trip(void)
     assert(strike_settings_save(&saved, path));
     assert(strike_settings_load(&loaded, path));
     assert(fabsf(loaded.sensitivity - 4.25f) < 1.0e-5f);
+    assert(!loaded.toggle_aim);
     assert(fabsf(loaded.zoom_sens - 1.4f) < 1.0e-5f);
     assert(loaded.invert_y);
     assert(loaded.res_w == 1920 && loaded.res_h == 1080);
@@ -56,6 +61,7 @@ static void test_round_trip(void)
     assert(loaded.cross_gap == -2 && loaded.difficulty == 2);
     assert(loaded.enemy_bots == 3 && loaded.rule_core_hp == 1337);
     assert(loaded.keys[STRIKE_ACT_FORWARD] == 265);
+    assert(!loaded.wheel_cycle && !memcmp(saved.keys,loaded.keys,sizeof saved.keys));
     assert(strcmp(loaded.mp_addr, "10.20.30.40:27015") == 0);
     assert(loaded.mp_port == 28015);
     (void)remove(path);
@@ -83,6 +89,8 @@ static void test_clamping(void)
     assert(loaded.cross_size == 20 && loaded.cross_thick == 1 && loaded.cross_gap == -4);
     assert(loaded.enemy_bots == 5 && loaded.rule_core_hp == 100 && loaded.mp_port == 1024);
     assert(loaded.keys[STRIKE_ACT_FORWARD] == 777);
+    assert(loaded.wheel_cycle && loaded.keys[STRIKE_ACT_FIRE]==STRIKE_MOUSE_BUTTON_BASE);
+    assert(loaded.keys[STRIKE_ACT_PRIMARY]=='1');
     (void)remove(path);
 }
 
@@ -103,6 +111,14 @@ static void test_legacy_versions(void)
     assert(loaded.keys[STRIKE_ACT_JUMP] == 456);
     assert(loaded.keys[STRIKE_ACT_INSPECT] == 70);
     assert(loaded.res_w == 1600);
+    file=fopen(path,"w");
+    assert(file);
+    fputs("keys_v=4\nkey_fire=71\nkey_jump=88\n",file);
+    assert(!fclose(file));
+    assert(strike_settings_load(&loaded,path));
+    assert(loaded.keys[STRIKE_ACT_FIRE]=='G' && loaded.keys[STRIKE_ACT_JUMP]=='X');
+    for(int a=STRIKE_ACT_DROP;a<=STRIKE_ACT_PICKUP;a++)
+        for(int j=0;j<a;j++)assert(loaded.keys[j]!=loaded.keys[a]);
     (void)remove(path);
 }
 

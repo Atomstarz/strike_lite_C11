@@ -32,8 +32,8 @@ static void test_default_catalog(void)
     assert(ak->mag_size == 30 && ak->reserve == 90);
     assert(fabsf(ak->damage - 36.0f) < 1.0e-5f);
     assert(fabsf(ak->max_speed - 215.0f) < 1.0e-5f);
-    const int fps[]={30,60,144,240};
-    for(int id=0;id<2;id++)for(int k=0;k<4;k++){
+    const int fps[]={30,60,120,144,240,360};
+    for(int id=0;id<2;id++)for(size_t k=0;k<sizeof fps/sizeof *fps;k++){
         strike_weapon w;
         strike_weapon_init(&w,&catalog.items[id],5);
         float dt=1.f/(float)fps[k];
@@ -127,10 +127,12 @@ static void test_fire_cooldown_and_reload(void)
     assert(weapon.mag == 30 && weapon.reserve == 90);
     assert(strike_weapon_fire(&weapon));
     assert(weapon.mag == 29 && weapon.spray_index == 1);
+    assert(weapon.last_recoil.x==ak->pattern[0].x);
     assert(!strike_weapon_fire(&weapon));
     strike_weapon_update(&weapon, 0.1f);
     assert(strike_weapon_fire(&weapon));
     assert(weapon.mag == 28);
+    assert(fabsf(weapon.last_recoil.x-1.12f*ak->pattern[1].x)<.00001f);
     assert(strike_weapon_start_reload(&weapon));
     assert(weapon.reloading && !strike_weapon_fire(&weapon));
     strike_weapon_update(&weapon, ak->reload_time * 0.5f);
@@ -184,15 +186,56 @@ static void test_deterministic_semi_auto_recoil(void)
     pistol = strike_weapon_find(&catalog, "pistol");
     assert(pistol != NULL);
     strike_weapon_init(&first, pistol, 0x12345678u);
-    strike_weapon_init(&second, pistol, 0x12345678u);
+    strike_weapon_init(&second, pistol, 99);
     assert(strike_weapon_fire(&first) && strike_weapon_fire(&second));
     assert(first.last_recoil.x == second.last_recoil.x);
     assert(first.last_recoil.y == second.last_recoil.y);
+    for(size_t i=0;i<catalog.count;i++){
+        const strike_weapon_def *d=&catalog.items[i];
+        if(d->melee)continue;
+        strike_weapon_init(&first,d,12);
+        strike_weapon_init(&second,d,101);
+        for(int j=0;j<d->mag_size;j++){
+            assert(strike_weapon_fire(&first) && strike_weapon_fire(&second));
+            assert(first.last_recoil.x==second.last_recoil.x);
+            assert(first.last_recoil.y==second.last_recoil.y);
+            strike_weapon_update(&first,d->interval+.001f);
+            strike_weapon_update(&second,d->interval+.001f);
+        }
+    }
 }
 
+static void test_progressive_recoil(void)
+{
+    strike_weapon_catalog list;
+    strike_weapon_catalog_default(&list);
+    for(size_t i=0;i<list.count;i++){
+        const strike_weapon_def *d=&list.items[i];
+        if(d->melee)continue;
+        strike_weapon w;
+        strike_weapon_init(&w,d,42);
+        for(int n=0;n<d->mag_size;n++){
+            assert(strike_weapon_fire(&w));
+            strike_vec2 raw=d->pattern[n];
+            float vertical=1,horizontal=1;
+            if(d->automatic && d->slot==0 && n>0){
+                vertical=1.12f;
+                if(n>=3){
+                    float t=fminf((float)(n-2)/6,1);
+                    vertical*=1+.20f*t;
+                    horizontal+=.40f*t;
+                }
+            }else if(d->slot==1)vertical+=.04f*(float)(n<3?n:3);
+            assert(fabsf(w.last_recoil.x-raw.x*vertical)<.00001f);
+            assert(fabsf(w.last_recoil.y-raw.y*horizontal)<.00001f);
+            strike_weapon_update(&w,d->interval+.0001f);
+        }
+    }
+}
 int main(void)
 {
     test_default_catalog();
+    test_progressive_recoil();
     test_missing_file_creates_defaults();
     test_custom_file_merges_defaults();
     test_old_config_backup_and_reset();

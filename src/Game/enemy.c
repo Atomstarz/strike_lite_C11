@@ -52,7 +52,7 @@ bool strike_enemy_alive(const strike_enemy *enemy)
 mv_vec3 strike_enemy_eye_position(const strike_enemy *enemy)
 {
     if (enemy == NULL) return mv_vec3_make(0.0f, 0.0f, 0.0f);
-    return mv_vec3_add(enemy->pos, mv_vec3_make(0.0f, 1.6f, 0.0f));
+    return mv_vec3_add(enemy->pos, mv_vec3_make(0.0f, enemy->crouching?1.17f:1.6f, 0.0f));
 }
 
 mv_vec3 strike_enemy_forward(const strike_enemy *enemy)
@@ -108,10 +108,12 @@ void strike_enemy_respawn(strike_enemy *enemy, mv_vec3 position, float yaw)
     id = enemy->id;
     enemy->pos = position;
     enemy->vel = mv_vec3_make(0.0f, 0.0f, 0.0f);
+    enemy->crouching = false;
     enemy->yaw = yaw;
     enemy->look_yaw = yaw;
     enemy->hp = 100.0f;
     enemy->state = STRIKE_ENEMY_IDLE;
+    enemy->slow = 0;
     enemy->hit_flash = 0.0f;
     enemy->dead_time = 0.0f;
     enemy->flash = 0.0f;
@@ -318,8 +320,9 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
                     (seen->crouching?.84f:1.13f)+dy,target_direction.x*dx));
             mv_vec3 dir=mv_vec3_normalize(mv_vec3_sub(aim,event.from));
             float depth=distance+3,wall=depth;
-            strike_aabb body=strike_make_body(seen->pos,.35f,seen->crouching?1.35f:1.8f);
-            event.hit=strike_ray_aabb(event.from,dir,body,&depth);
+            event.hit=strike_trace_body(seen->pos,seen->yaw,seen->crouching,
+                                         event.from,dir,depth,&depth,&event.group);
+            if(event.hit)event.target_distance=depth;
             if(world && world->raycast && world->raycast(world->context,event.from,dir,depth,&wall)){
                 depth=wall;
                 event.hit=false;
@@ -353,6 +356,9 @@ strike_enemy_event strike_enemy_update(strike_enemy *enemy, float dt,
     }
 
     before = enemy->pos;
+    want_x*=1-enemy->slow;
+    want_z*=1-enemy->slow;
+    enemy->slow=max_float(0,enemy->slow-2*dt);
     enemy->vel.x = want_x;
     enemy->vel.z = want_z;
     enemy->vel.y -= 20.0f * dt;
@@ -381,6 +387,7 @@ bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from)
     enemy->hit_flash = 0.12f;
     if (enemy->hp <= 0.0f) {
         enemy->state = STRIKE_ENEMY_DEAD;
+        enemy->last_known = from;
         enemy->dead_time = 0.0f;
         return true;
     }
@@ -390,30 +397,54 @@ bool strike_enemy_take_damage(strike_enemy *enemy, float damage, mv_vec3 from)
     return false;
 }
 
-bool strike_enemy_ray_hit(const strike_enemy *enemy, mv_vec3 origin, mv_vec3 direction,
-                          float max_distance, float *distance_out, bool *head_out)
+/* Локальные координаты от ступней. Те же объёмы рисует режим Boxes. */
+strike_aabb strike_zone_box(strike_hitgroup group, bool duck)
 {
-    float body_distance = 0.0f;
-    float head_distance = 0.0f;
-    const bool body_hit = enemy != NULL && enemy->state != STRIKE_ENEMY_DEAD &&
-        strike_ray_aabb(origin, direction,
-            (strike_aabb){
-                {enemy->pos.x - 0.35f, enemy->pos.y, enemy->pos.z - 0.35f},
-                {enemy->pos.x + 0.35f, enemy->pos.y + 1.45f, enemy->pos.z + 0.35f}
-            }, &body_distance) && body_distance < max_distance;
-    const bool head_hit = enemy != NULL && enemy->state != STRIKE_ENEMY_DEAD &&
-        strike_ray_aabb(origin, direction,
-            (strike_aabb){
-                {enemy->pos.x - 0.2f, enemy->pos.y + 1.45f, enemy->pos.z - 0.2f},
-                {enemy->pos.x + 0.2f, enemy->pos.y + 1.85f, enemy->pos.z + 0.2f}
-            }, &head_distance) && head_distance < max_distance;
-    if (!body_hit && !head_hit) return false;
-    if (head_hit && (!body_hit || head_distance <= body_distance + 0.02f)) {
-        if (distance_out != NULL) *distance_out = head_distance;
-        if (head_out != NULL) *head_out = true;
-    } else {
-        if (distance_out != NULL) *distance_out = body_distance;
-        if (head_out != NULL) *head_out = false;
+    static const strike_aabb zones[HIT_ZONE_COUNT]={
+        [HIT_CHEST]   ={{-.23f,.96f,-.18f},{.23f,1.45f,.18f}},
+        [HIT_HEAD]    ={{-.20f,1.45f,-.20f},{.20f,1.85f,.20f}},
+        [HIT_STOMACH] ={{-.23f,.72f,-.18f},{.23f,.96f,.18f}},
+        [HIT_ARM_L]   ={{-.36f,.79f,-.15f},{-.23f,1.44f,.15f}},
+        [HIT_ARM_R]   ={{.23f,.79f,-.15f},{.36f,1.44f,.15f}},
+        [HIT_LEG_L]   ={{-.22f,0,-.14f},{0,.72f,.14f}},
+        [HIT_LEG_R]   ={{0,0,-.14f},{.22f,.72f,.14f}}
+    };
+    strike_aabb b=zones[group];
+    if(duck){ b.min.y*=1.35f/1.85f; b.max.y*=1.35f/1.85f; }
+    return b;
+}
+
+static mv_vec3 local_direction(mv_vec3 v,float c,float s)
+{
+    return mv_vec3_make(c*v.x+s*v.z,v.y,c*v.z-s*v.x);
+}
+
+bool strike_trace_body(mv_vec3 feet,float yaw,bool duck,mv_vec3 origin,
+                       mv_vec3 dir,float limit,float *distance,strike_hitgroup *zone)
+{
+    const float c=cosf(yaw),s=sinf(yaw);
+    origin=local_direction(mv_vec3_sub(origin,feet),c,s);
+    dir=local_direction(dir,c,s);
+    strike_hitgroup best=HIT_ZONE_COUNT;
+    for(int i=0;i<HIT_ZONE_COUNT;i++){
+        float t;
+        if(strike_ray_aabb(origin,dir,strike_zone_box((strike_hitgroup)i,duck),&t) && t<limit){
+            best=(strike_hitgroup)i;
+            limit=t;
+        }
     }
+    if(best==HIT_ZONE_COUNT)return false;
+    if(distance)*distance=limit;
+    if(zone)*zone=best;
+    return true;
+}
+
+bool strike_enemy_ray_hit(const strike_enemy *enemy,mv_vec3 origin,mv_vec3 direction,
+                          float max_distance,float *distance_out,bool *head_out)
+{
+    strike_hitgroup group;
+    if(!strike_enemy_alive(enemy) || !strike_trace_body(enemy->pos,enemy->yaw,enemy->crouching,
+        origin,direction,max_distance,distance_out,&group))return false;
+    if(head_out)*head_out=group==HIT_HEAD;
     return true;
 }

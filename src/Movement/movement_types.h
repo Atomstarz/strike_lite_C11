@@ -14,6 +14,8 @@ typedef struct mv_input_state {
     bool jump_held, jump_pressed, jump_throw_pressed;
     bool crouch_held, walk_held;
     bool attack1_held, attack2_held;
+    bool climbing;
+    mv_vec3 climb_velocity;
 } mv_input_state;
 
 typedef struct mv_hull {
@@ -49,6 +51,8 @@ typedef struct mv_state {
     mv_vec3 pos, vel;
     float yaw;
     bool on_ground, ducked, air_lift;
+    /* Секунды удержания, нагрузка и доля подъёма от 0 до 1. */
+    float duck_seconds, duck_load, rise_fraction, rise_seconds;
     int ground_ticks, air_ticks, land_ticks;
     bool land_pending;
     int bhop_chain, jump_cooldown, jump_buffer, jump_throw_ticks;

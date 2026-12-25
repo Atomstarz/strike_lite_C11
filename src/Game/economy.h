@@ -15,6 +15,10 @@ extern "C" {
 #define STRIKE_ECONOMY_MAX_MONEY 16000
 #define STRIKE_BUY_ARMOR (-1)
 #define STRIKE_BUY_DEFUSE_KIT (-2)
+#define STRIKE_BUY_HELMET (-3)
+#define STRIKE_BUY_FULL (-4)
+
+int strike_gear_cost(const strike_player *player,int item);
 
 typedef enum strike_team {
     STRIKE_TEAM_ATTACK = 0,
@@ -30,11 +34,13 @@ typedef enum strike_buy_result {
     STRIKE_BUY_NOT_ALLOWED_FOR_TEAM,
     STRIKE_BUY_NOT_ENOUGH_MONEY,
     STRIKE_BUY_ALREADY_HAS_ARMOR,
-    STRIKE_BUY_ALREADY_HAS_KIT
+    STRIKE_BUY_ALREADY_HAS_KIT,
+    STRIKE_BUY_NO_DROP_SPACE
 } strike_buy_result;
 
 enum {
     STRIKE_BOT_BOUGHT_RIFLE = 1u << 0,
+    STRIKE_BOT_BOUGHT_HELMET = 1u << 3,
     STRIKE_BOT_BOUGHT_ARMOR = 1u << 1,
     STRIKE_BOT_BOUGHT_KIT = 1u << 2
 };

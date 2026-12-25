@@ -16,6 +16,13 @@ extern "C" {
 #endif
 
 #define STRIKE_MATCH_MAX_BOTS 9
+#define STRIKE_DROP_CAP 32
+typedef struct strike_drop {
+    bool active;
+    int id,mag,reserve;
+    mv_vec3 pos;
+    float yaw;
+} strike_drop;
 
 typedef enum strike_runtime_event_type {
     STRIKE_RUNTIME_ROUND_STARTED = 0,
@@ -65,10 +72,22 @@ typedef struct strike_match_runtime {
     int preferred_knife; /* index + 1, zero uses the default */
     bool duel;
     float training_time, respawn[5];
-    int kills;
+    strike_drop drops[STRIKE_DROP_CAP];
+    int bot_shots[STRIKE_MATCH_MAX_BOTS];
+    int kills,round_kills;
+    int refund[STRIKE_PLAYER_MAX_WEAPONS]; /* Цена только своей покупки текущего раунда. */
+    bool box_economy, compact;
+    int box_loadout[3]; /* индекс оружия + 1 для каждого слота */
     strike_runtime_event_fn event_callback;
     void *event_context;
 } strike_match_runtime;
+
+bool strike_match_runtime_sell(strike_match_runtime *runtime,int item);
+int strike_refund_price(const strike_match_runtime *runtime,int item);
+bool strike_drop_weapon(strike_match_runtime *runtime,bool death);
+void strike_drop_bot(strike_match_runtime *runtime,size_t index);
+int strike_near_drop(const strike_match_runtime *runtime);
+bool strike_pickup_weapon(strike_match_runtime *runtime);
 
 /*
  * Initializes the headless C11 match runtime. It owns its Level/Nav buffers,
@@ -101,6 +120,9 @@ int strike_match_runtime_alive_count(const strike_match_runtime *runtime,
                                      strike_team team);
 void strike_match_runtime_add_money(strike_match_runtime *runtime,
                                     int actor_id, int amount);
+float strike_hit_damage(const strike_weapon_def *weapon,strike_hitgroup group,float distance);
+bool strike_match_runtime_apply_hit(strike_match_runtime *runtime,int victim_id,float damage,
+                                    int attacker_id,mv_vec3 from,float penetration,strike_hitgroup group);
 bool strike_match_runtime_apply_damage(strike_match_runtime *runtime,
                                        int victim_id, float damage,
                                        int attacker_id, mv_vec3 from,

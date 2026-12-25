@@ -196,7 +196,7 @@ static void test_damage_and_ray_hit(void)
     assert(strike_enemy_ray_hit(&enemy, mv_vec3_make(0.0f, 1.0f, -4.0f),
                                 mv_vec3_make(0.0f, 0.0f, 1.0f), 10.0f,
                                 &distance, &head));
-    assert(!head && fabsf(distance - 3.65f) < 1.0e-5f);
+    assert(!head && fabsf(distance - 3.82f) < 1.0e-5f);
     assert(strike_enemy_ray_hit(&enemy, mv_vec3_make(0.0f, 1.7f, -4.0f),
                                 mv_vec3_make(0.0f, 0.0f, 1.0f), 10.0f,
                                 &distance, &head));

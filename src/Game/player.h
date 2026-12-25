@@ -29,6 +29,11 @@ typedef struct strike_player {
     float pitch;
     float punch_pitch;
     float punch_yaw;
+    float pending_pitch, pending_yaw; /* Радианы, ещё не переданные камере. */
+    float recoil_scale, base_scale, move_scale, hurt_scale;
+    float landing, recoil_return;
+    float slow, acceleration, takeoff_y, jump_height;
+    bool tracking_jump;
     float hp;
     bool on_ground;
     bool crouching;
@@ -40,6 +45,7 @@ typedef struct strike_player {
     bool frozen;
     bool kit;
     float armor;
+    bool helmet;
 
     strike_weapon weapons[STRIKE_PLAYER_MAX_WEAPONS];
     bool owned[STRIKE_PLAYER_MAX_WEAPONS];
@@ -79,7 +85,9 @@ float strike_player_view_pitch(const strike_player *player);
 strike_weapon *strike_player_weapon(strike_player *player);
 const strike_weapon *strike_player_weapon_const(const strike_player *player);
 
-/* Called once per rendered frame; updates view, recoil return, crouch camera and weapon timers. */
+/* Независимый от частоты симуляции поворот камеры. */
+void strike_player_look(strike_player *player,strike_player_view_input input,
+                        float sensitivity_degrees_per_pixel,bool invert_y);
 void strike_player_update_view(strike_player *player, strike_player_view_input input,
                                float dt, float sensitivity_degrees_per_pixel, bool invert_y);
 

@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define STRIKE_ACTION_COUNT 11
+#define STRIKE_ACTION_COUNT 19
 #define STRIKE_MP_ADDR_CAP 128
 #define STRIKE_MOUSE_BUTTON_BASE 1000
 #define STRIKE_MOUSE_WHEEL_UP 1100
@@ -16,12 +16,15 @@ extern "C" {
 typedef enum strike_action {
     STRIKE_ACT_FORWARD = 0, STRIKE_ACT_BACK, STRIKE_ACT_LEFT, STRIKE_ACT_RIGHT,
     STRIKE_ACT_JUMP, STRIKE_ACT_CROUCH, STRIKE_ACT_QUIET, STRIKE_ACT_RELOAD,
-    STRIKE_ACT_USE, STRIKE_ACT_BUY, STRIKE_ACT_INSPECT
+    STRIKE_ACT_USE, STRIKE_ACT_BUY, STRIKE_ACT_INSPECT,
+    STRIKE_ACT_FIRE, STRIKE_ACT_AIM, STRIKE_ACT_NEXT,
+    STRIKE_ACT_PRIMARY, STRIKE_ACT_SECONDARY, STRIKE_ACT_MELEE,
+    STRIKE_ACT_DROP, STRIKE_ACT_PICKUP
 } strike_action;
 
 typedef struct strike_settings {
     float sensitivity, zoom_sens;
-    bool invert_y, toggle_aim, toggle_crouch;
+    bool invert_y, toggle_aim, toggle_crouch, wheel_cycle;
     int keys[STRIKE_ACTION_COUNT];
 
     int res_w, res_h, display_mode;

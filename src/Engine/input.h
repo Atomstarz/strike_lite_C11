@@ -26,9 +26,9 @@ typedef struct strike_input_frame {
     bool crouch, quiet;
     bool fire_held, fire_pressed;
     bool reload_pressed, inspect_pressed;
-    bool next_weapon, escape_pressed;
+    bool next_weapon, escape_pressed, drop_pressed, pickup_pressed;
     bool aim_held, use_held, buy_pressed;
-    int weapon_slot; /* 1..5, zero when no slot key was pressed */
+    int weapon_slot; /* 1..3, zero when no slot key was pressed */
 } strike_input_frame;
 
 typedef struct strike_input {
@@ -37,8 +37,9 @@ typedef struct strike_input {
     int bindings[STRIKE_ACTION_COUNT];
     bool captured;
     bool toggle_aim, toggle_crouch;
-    bool aim_latch, crouch_latch;
-    bool wheel_bound;
+    unsigned char aim_latch; /* 0 — выключено, 1 и 2 — ступени оптики. */
+    bool allow_second_zoom, crouch_latch;
+    bool wheel_up_bound, wheel_down_bound, wheel_cycle;
     int capture_skip_frames;
 } strike_input;
 

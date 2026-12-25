@@ -25,7 +25,12 @@ if [[ -n ${RAYLIB_DIR:-} ]]; then
     if [[ ${PREVIEW:-0} == 1 ]]; then
         "$compiler" "${flags[@]}" tools/preview_egl.c app/surfaces.c app/viewmodel.c "$out"/*.o "${libs[@]}" -l:libEGL.so.1 -o "$out/render"
         "$compiler" "${flags[@]}" tools/ui_egl.c app/interface.c app/operator.c app/surfaces.c app/viewmodel.c "$out"/*.o "${libs[@]}" -l:libEGL.so.1 -o "$out/ui"
-        EGL_PLATFORM=surfaceless "$out/ui"
+        # Меню сохраняет настройки только в изолированном каталоге.
+        ln -s "$PWD/assets" "$out/assets"
+        ln -s "$PWD/build" "$out/build"
+        (cd "$out"; EGL_PLATFORM=surfaceless ./ui)
+        "$compiler" "${flags[@]}" -DW=1280 -DH=720 tools/ui_egl.c app/interface.c app/operator.c app/surfaces.c app/viewmodel.c "$out"/*.o "${libs[@]}" -l:libEGL.so.1 -o "$out/ui720"
+        (cd "$out"; EGL_PLATFORM=surfaceless ./ui720)
         EGL_PLATFORM=surfaceless "$out/render" movie
     fi
     mv "$out/strike_lite" build/strike_lite
